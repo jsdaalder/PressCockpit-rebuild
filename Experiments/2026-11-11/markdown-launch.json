@@ -1,0 +1,113 @@
+{
+  "binary": "/private/tmp/presscockpit-rebuild/PressCockpit Comparison.app/Contents/MacOS/PressCockpitEditor",
+  "trials": [
+    {
+      "bytes": 16384,
+      "trial": 1,
+      "launch_to_ready_ms": 1007.33,
+      "app_start_to_ready_ms": 858.87,
+      "rss_kib": 123792,
+      "cpu_percent_after_1s": 11.5,
+      "idle_cpu_percent_over_2s": 0.0
+    },
+    {
+      "bytes": 16384,
+      "trial": 2,
+      "launch_to_ready_ms": 372.27,
+      "app_start_to_ready_ms": 318.42,
+      "rss_kib": 128160,
+      "cpu_percent_after_1s": 6.5,
+      "idle_cpu_percent_over_2s": 2.47
+    },
+    {
+      "bytes": 16384,
+      "trial": 3,
+      "launch_to_ready_ms": 495.43,
+      "app_start_to_ready_ms": 332.19,
+      "rss_kib": 132944,
+      "cpu_percent_after_1s": 6.9,
+      "idle_cpu_percent_over_2s": 0.99
+    },
+    {
+      "bytes": 16384,
+      "trial": 4,
+      "launch_to_ready_ms": 460.38,
+      "app_start_to_ready_ms": 316.55,
+      "rss_kib": 131520,
+      "cpu_percent_after_1s": 8.4,
+      "idle_cpu_percent_over_2s": 1.98
+    },
+    {
+      "bytes": 16384,
+      "trial": 5,
+      "launch_to_ready_ms": 410.55,
+      "app_start_to_ready_ms": 304.33,
+      "rss_kib": 141728,
+      "cpu_percent_after_1s": 7.6,
+      "idle_cpu_percent_over_2s": 0.0
+    },
+    {
+      "bytes": 1048576,
+      "trial": 1,
+      "launch_to_ready_ms": 13199.51,
+      "app_start_to_ready_ms": 13086.42,
+      "rss_kib": 904336,
+      "cpu_percent_after_1s": 89.4,
+      "idle_cpu_percent_over_2s": 99.61
+    },
+    {
+      "bytes": 1048576,
+      "trial": 2,
+      "launch_to_ready_ms": 12370.4,
+      "app_start_to_ready_ms": 12313.37,
+      "rss_kib": 891536,
+      "cpu_percent_after_1s": 89.3,
+      "idle_cpu_percent_over_2s": 100.1
+    },
+    {
+      "bytes": 1048576,
+      "trial": 3,
+      "launch_to_ready_ms": 12602.66,
+      "app_start_to_ready_ms": 12538.35,
+      "rss_kib": 785200,
+      "cpu_percent_after_1s": 83.7,
+      "idle_cpu_percent_over_2s": 99.59
+    },
+    {
+      "bytes": 1048576,
+      "trial": 4,
+      "launch_to_ready_ms": 12534.8,
+      "app_start_to_ready_ms": 12472.31,
+      "rss_kib": 909968,
+      "cpu_percent_after_1s": 92.7,
+      "idle_cpu_percent_over_2s": 99.57
+    },
+    {
+      "bytes": 1048576,
+      "trial": 5,
+      "launch_to_ready_ms": 12444.28,
+      "app_start_to_ready_ms": 12386.8,
+      "rss_kib": 890240,
+      "cpu_percent_after_1s": 84.0,
+      "idle_cpu_percent_over_2s": 100.02
+    }
+  ],
+  "note": "Fresh processes; filesystem caches not flushed. RSS is ps KiB; peak RSS is macOS rusage bytes.",
+  "16384": {
+    "median_launch_to_ready_ms": 460.38,
+    "range_launch_to_ready_ms": [
+      372.27,
+      1007.33
+    ],
+    "median_rss_mib": 128.44
+  },
+  "1048576": {
+    "median_launch_to_ready_ms": 12534.8,
+    "range_launch_to_ready_ms": [
+      12370.4,
+      13199.51
+    ],
+    "median_rss_mib": 870.64
+  },
+  "peak_child_rss_bytes": 976289792
+}

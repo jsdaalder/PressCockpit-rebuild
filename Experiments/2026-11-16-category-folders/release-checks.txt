@@ -1,0 +1,277 @@
+[0/1] Planning build
+Building for production...
+[0/5] Write sources
+[2/5] Write swift-version--58304C5D6DBC2206.txt
+[4/6] Compiling PressCockpitEditor MarkdownDocument.swift
+$HOME/Documents/recovery checkout/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Sources/PressCockpitEditor/MarkdownDocument.swift:55:15: warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 53 |     override nonisolated init() {
+ 54 |         // AppKit creates concurrently readable documents off-main despite the SDK's init annotation.
+ 55 |         super.init()
+    |               `- warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 56 |     }
+ 57 |
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSDocument.h:98:1: note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 96 | You can override this method to perform initialization that must be done both when creating new empty documents and when opening existing documents. Your override must invoke super to initialize private NSDocument instance variables. It must never return nil. If an error can occur during object initialization, check for the error in an override of -initWithType:error:, -initWithContentsOfURL:ofType:error:, or -initForURL:withContentsOfURL:ofType:error:, because those methods can return NSErrors.
+ 97 | */
+ 98 | - (instancetype)init NS_DESIGNATED_INITIALIZER;
+    | `- note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 99 |
+100 | #pragma mark *** Creation ***
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[4/8] Write Objects.LinkFileList
+[5/8] Linking PressCockpitEditor
+[7/9] Compiling PressCockpitEditorTests DraftTests.swift
+[8/10] Compiling PressCockpitEditorPackageTests runner.swift
+[8/10] Write Objects.LinkFileList
+[9/10] Linking PressCockpitEditorPackageTests
+Build complete! (13.41s)
+Test Suite 'All tests' started at 2026-11-16 16:17:48.105.
+Test Suite 'PressCockpitEditorPackageTests.xctest' started at 2026-11-16 16:17:48.112.
+Test Suite 'DraftTests' started at 2026-11-16 16:17:48.112.
+Test Case '-[PressCockpitEditorTests.DraftTests testContinuousTypingStillProtectsDraftBeforeTypingStops]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testContinuousTypingStillProtectsDraftBeforeTypingStops]' passed (1.702 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testEditsDuringPendingDraftSaveAreSerializedAndRetained]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testEditsDuringPendingDraftSaveAreSerializedAndRetained]' passed (0.111 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFailedDraftWriteRetainsTextAndSwitchCanCancelThenRetry]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testFailedDraftWriteRetainsTextAndSwitchCanCancelThenRetry]' passed (0.839 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFiledDraftReferenceSurvivesExplicitSave]' started.
+2026-11-16 16:17:50.862 xctest[81285:69564866] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-drafts-A8129A12-E0AB-487B-A6D1-7E3C874BD1B3/Projects/2026/Example/docs/assign this draft.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.DraftTests testFiledDraftReferenceSurvivesExplicitSave]' passed (0.135 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFirstLaunchIsImmediatelyEditableWithoutFoldersAndAutosaveKeepsUndo]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testFirstLaunchIsImmediatelyEditableWithoutFoldersAndAutosaveKeepsUndo]' passed (0.679 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testNativeRecoverySnapshotDoesNotTurnDraftIntoExplicitSaveFile]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testNativeRecoverySnapshotDoesNotTurnDraftIntoExplicitSaveFile]' passed (0.137 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testNewNoteAndCloseFlushDraftsButStartupBeginsFresh]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testNewNoteAndCloseFlushDraftsButStartupBeginsFresh]' passed (0.247 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testQuickNotesSidebarStartsFreshAndProtectsPreviousTextWithoutBlankFiles]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testQuickNotesSidebarStartsFreshAndProtectsPreviousTextWithoutBlankFiles]' passed (0.142 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testSaveAsFilesSeparatelyAndExternalEditsStillNeedExplicitSave]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testSaveAsFilesSeparatelyAndExternalEditsStillNeedExplicitSave]' passed (0.830 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testStartupListsPreviousDraftsWithoutOpeningThemAndRetainsImmediateTyping]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testStartupListsPreviousDraftsWithoutOpeningThemAndRetainsImmediateTyping]' passed (0.162 seconds).
+Test Suite 'DraftTests' passed at 2026-11-16 16:17:53.097.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 4.984 (4.985) seconds
+Test Suite 'EditorPerformanceTests' started at 2026-11-16 16:17:53.097.
+Test Case '-[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence]' started.
+$HOME/Documents/recovery checkout/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/EditorPerformanceTests.swift:9: -[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence] : Test skipped - Opt-in measurement: PRESSCOCKPIT_MEASURE=1 scripts/swiftpm.sh test -c release --filter EditorPerformanceTests
+Test Case '-[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence]' skipped (0.002 seconds).
+Test Suite 'EditorPerformanceTests' passed at 2026-11-16 16:17:53.099.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'FilingTests' started at 2026-11-16 16:17:53.099.
+Test Case '-[PressCockpitEditorTests.FilingTests testDeniedMoveLeavesOriginalAndUndoThenRetryFilesOnce]' started.
+2026-11-16 16:17:53.207 xctest[81285:69565065] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-32EA9501-4A7E-4B70-8D72-4EB526D1039F/Projects/2026/Example/docs/Permission test.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:17:53.225 xctest[81285:69564661] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-32EA9501-4A7E-4B70-8D72-4EB526D1039F/Projects/2026/Example/docs/Permission test.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testDeniedMoveLeavesOriginalAndUndoThenRetryFilesOnce]' passed (0.162 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testFiledNoteStaysSingleEditableAndRecentAcrossRestart]' started.
+2026-11-16 16:17:53.363 xctest[81285:69565065] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-2BBC041F-744C-4A40-9804-6FBE490EA184/Projects/2026/Example/docs/One filed note.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:17:53.389 xctest[81285:69564661] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-2BBC041F-744C-4A40-9804-6FBE490EA184/Projects/2026/Example/docs/Renamed filed note.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.FilingTests testFiledNoteStaysSingleEditableAndRecentAcrossRestart]' passed (0.663 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testMalformedReferenceMetadataStopsMoveWithoutRewritingIt]' started.
+Test Case '-[PressCockpitEditorTests.FilingTests testMalformedReferenceMetadataStopsMoveWithoutRewritingIt]' passed (0.130 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testMissingOrLinkedProjectDoesNotHydrateAnotherFileFromReference]' started.
+2026-11-16 16:17:54.058 xctest[81285:69565073] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-8DDE1116-7A1C-469E-85BF-7C22FE3A0692/Projects/2026/Example/docs/Source.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testMissingOrLinkedProjectDoesNotHydrateAnotherFileFromReference]' passed (0.009 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testPreparedReferenceRecoversInterruptedMoveAndRejectsFalseCollision]' started.
+2026-11-16 16:17:54.067 xctest[81285:69565175] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-F5B27079-B165-4F36-B91C-FE168FDF1832/Projects/2026/Example/docs/Source.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testPreparedReferenceRecoversInterruptedMoveAndRejectsFalseCollision]' passed (0.007 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testTypingDuringFilingRetainsNewerTextAndSavesOnlyToProjectPath]' started.
+2026-11-16 16:17:54.154 xctest[81285:69565141] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-2063F327-F807-4C92-AD75-EB53983A2FE0/Projects/2026/Example/docs/Typing.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testTypingDuringFilingRetainsNewerTextAndSavesOnlyToProjectPath]' passed (0.109 seconds).
+Test Suite 'FilingTests' passed at 2026-11-16 16:17:54.179.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.080 (1.080) seconds
+Test Suite 'FinderObservationTests' started at 2026-11-16 16:17:54.179.
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testLiveBoardCreateRenameRemoveAndRootRecoveryPreserveDraft]' started.
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testLiveBoardCreateRenameRemoveAndRootRecoveryPreserveDraft]' passed (2.981 seconds).
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testNativeEventsCoalesceStayIdleAndStop]' started.
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testNativeEventsCoalesceStayIdleAndStop]' passed (1.642 seconds).
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testOfflineRenameReconcilesOnceAndPreservesMalformedHistory]' started.
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testOfflineRenameReconcilesOnceAndPreservesMalformedHistory]' passed (0.418 seconds).
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testProjectRenameRebindsRecentAndDirtyDocumentThenSaveAndUndo]' started.
+2026-11-16 16:17:59.354 xctest[81285:69565223] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-finder-8D31887E-6977-45C8-951D-4272DAFA61F2/Projects/2026/Original/docs/A filed note.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testProjectRenameRebindsRecentAndDirtyDocumentThenSaveAndUndo]' passed (1.090 seconds).
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testRootAndYearSwitchRejectOldEventsAndRefreshRemainsAvailable]' started.
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testRootAndYearSwitchRejectOldEventsAndRefreshRemainsAvailable]' passed (0.545 seconds).
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testSelectingYearFolderLoadsItsProjectsAndObservesTheCorrectYear]' started.
+Test Case '-[PressCockpitEditorTests.FinderObservationTests testSelectingYearFolderLoadsItsProjectsAndObservesTheCorrectYear]' passed (0.334 seconds).
+Test Suite 'FinderObservationTests' passed at 2026-11-16 16:18:01.190.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 7.010 (7.011) seconds
+Test Suite 'MarkdownDocumentTests' started at 2026-11-16 16:18:01.190.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' passed (0.000 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' passed (0.731 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' passed (0.068 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' passed (0.054 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' passed (0.049 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' passed (0.010 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' passed (0.031 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' passed (0.036 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' passed (0.028 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' passed (0.018 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' passed (0.029 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' passed (0.177 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' passed (0.030 seconds).
+Test Suite 'MarkdownDocumentTests' passed at 2026-11-16 16:18:02.452.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.261 (1.262) seconds
+Test Suite 'NoteNamingTests' started at 2026-11-16 16:18:02.452.
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentExternalConflictCanDeclineWithoutOverwritingOrCopying]' started.
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentExternalConflictCanDeclineWithoutOverwritingOrCopying]' passed (0.706 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentFilesOneNoteAndProjectRenameUpdatesReference]' started.
+2026-11-16 16:18:03.264 xctest[81285:69565141] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-0D6B00E4-7DE0-4139-8C4A-FE191373F300/Projects/2026/Example/docs/Call about housing permits.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:03.292 xctest[81285:69565141] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-0D6B00E4-7DE0-4139-8C4A-FE191373F300/Projects/2026/Example/docs/Edited project title.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentFilesOneNoteAndProjectRenameUpdatesReference]' passed (0.154 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentHonorsEditedFilenameWithoutSeparateRenameClick]' started.
+2026-11-16 16:18:03.409 xctest[81285:69565223] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-3EA83C43-A0CB-4335-860F-7B17FE385E90/Projects/2026/Example/docs/My chosen filename.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentHonorsEditedFilenameWithoutSeparateRenameClick]' passed (0.130 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentSavesOpenedExternalNoteAndRespectsManualFilename]' started.
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAssignmentSavesOpenedExternalNoteAndRespectsManualFilename]' passed (0.113 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAutomaticFilingDoesNotOverwriteExistingProjectNote]' started.
+2026-11-16 16:18:03.649 xctest[81285:69565659] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-265845DE-194E-4178-8D38-149976DB79D3/Projects/2026/Example/docs/Call 2.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testAutomaticFilingDoesNotOverwriteExistingProjectNote]' passed (0.130 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testDraftProtectionAlsoRetainsExternalChangesWhenOverwriteDeclined]' started.
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testDraftProtectionAlsoRetainsExternalChangesWhenOverwriteDeclined]' passed (0.746 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testDraftRenameKeepsUndoAndFutureSavesUseNewPath]' started.
+2026-11-16 16:18:04.538 xctest[81285:69565660] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-DE1095D4-74E0-49FF-9C39-193E32E4BE3E/Café call.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testDraftRenameKeepsUndoAndFutureSavesUseNewPath]' passed (0.157 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testExclusiveRenameRefusesCollisionAndSymlinkAndRetainsBytes]' started.
+2026-11-16 16:18:04.592 xctest[81285:69565661] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-5BB176A1-88BD-4EB0-ACE2-F202E2B55C8D/other.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testExclusiveRenameRefusesCollisionAndSymlinkAndRetainsBytes]' passed (0.005 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testFailedSourceSavePreventsAssignmentAndRenameThenCanRetry]' started.
+2026-11-16 16:18:04.767 xctest[81285:69565223] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-B1A73205-8D83-4253-8836-4AAC92C6AF95/Projects/2026/Example/docs/Do not lose this call.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testFailedSourceSavePreventsAssignmentAndRenameThenCanRetry]' passed (0.209 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testProjectRenameOfOpenNoteKeepsEditorUndoAndNewSavePath]' started.
+2026-11-16 16:18:04.901 xctest[81285:69565073] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-142DA59D-6976-498D-9612-A75F1D61ECF7/Projects/2026/Example/docs/new.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testProjectRenameOfOpenNoteKeepsEditorUndoAndNewSavePath]' passed (0.118 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testRenameWaitsForPendingSaveAndRetainsNewerEdits]' started.
+2026-11-16 16:18:04.950 xctest[81285:69565141] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-naming-61006802-20B5-4D9D-96F3-C9371457F740/renamed.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testRenameWaitsForPendingSaveAndRetainsNewerEdits]' passed (0.039 seconds).
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testSuggestedNamesAndManualValidation]' started.
+Test Case '-[PressCockpitEditorTests.NoteNamingTests testSuggestedNamesAndManualValidation]' passed (0.000 seconds).
+Test Suite 'NoteNamingTests' passed at 2026-11-16 16:18:04.960.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.507 (2.508) seconds
+Test Suite 'ProjectCreationTests' started at 2026-11-16 16:18:04.960.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCollisionsPreserveFoldersFilesLinksAndCleanPreparedProject]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCollisionsPreserveFoldersFilesLinksAndCleanPreparedProject]' passed (0.021 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testConcurrentCreationPublishesOnlyOneCompleteProject]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testConcurrentCreationPublishesOnlyOneCompleteProject]' passed (0.004 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCreatesCompleteProjectAndReadableWordFileInSelectedYear]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCreatesCompleteProjectAndReadableWordFileInSelectedYear]' passed (0.007 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testInvalidNamesCannotCreateHiddenOrEscapingProjects]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testInvalidNamesCannotCreateHiddenOrEscapingProjects]' passed (0.001 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testPermissionFailureCanRetryAndChangedOrLinkedYearCannotBeWritten]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testPermissionFailureCanRetryAndChangedOrLinkedYearCannotBeWritten]' passed (0.004 seconds).
+Test Suite 'ProjectCreationTests' passed at 2026-11-16 16:18:04.999.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.038 (0.039) seconds
+Test Suite 'ProjectDragTests' started at 2026-11-16 16:18:04.999.
+Test Case '-[PressCockpitEditorTests.ProjectDragTests testLocalRowDragMovesTheProjectBetweenCategoryFolders]' started.
+2026-11-16 16:18:05.001 xctest[81285:69565141] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-drag-test-9E77B024-EADB-4BBC-AE45-D728C61CA0D1/2026/unsorted/Plain folder because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:05.077 xctest[81285:69565223] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-drag-test-9E77B024-EADB-4BBC-AE45-D728C61CA0D1/2026/research/Plain folder because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectDragTests testLocalRowDragMovesTheProjectBetweenCategoryFolders]' passed (0.104 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectDragTests testLocalRowDragPersistsColumnAndRejectsExternalOrStaleSources]' started.
+Test Case '-[PressCockpitEditorTests.ProjectDragTests testLocalRowDragPersistsColumnAndRejectsExternalOrStaleSources]' passed (0.113 seconds).
+Test Suite 'ProjectDragTests' passed at 2026-11-16 16:18:05.216.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.217 (0.218) seconds
+Test Suite 'ProjectFilesTests' started at 2026-11-16 16:18:05.216.
+Test Case '-[PressCockpitEditorTests.ProjectFilesTests testBrowseActualHierarchyWithoutReadingOrFollowingLinks]' started.
+Test Case '-[PressCockpitEditorTests.ProjectFilesTests testBrowseActualHierarchyWithoutReadingOrFollowingLinks]' passed (0.003 seconds).
+Test Suite 'ProjectFilesTests' passed at 2026-11-16 16:18:05.219.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'ProjectOrganisationTests' started at 2026-11-16 16:18:05.219.
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testCategoryFolderObservationAndOfflineFilingReferences]' started.
+2026-11-16 16:18:05.223 xctest[81285:69565073] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-C691FDA0-D745-4AD0-B649-A3739606EB22/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testCategoryFolderObservationAndOfflineFilingReferences]' passed (0.820 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testExistingCategoryFoldersAreReadWithoutChangingAnything]' started.
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testExistingCategoryFoldersAreReadWithoutChangingAnything]' passed (0.005 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testNativePreviewCancelAndConfirmLeaveCaptureUntouched]' started.
+2026-11-16 16:18:07.412 xctest[81285:69565141] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-CD910DEC-46FE-4C8E-872D-C7287F7CB127/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testNativePreviewCancelAndConfirmLeaveCaptureUntouched]' passed (1.402 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testOrganisationAndColumnMoveKeepDirtyFiledNoteAndRecentWorking]' started.
+2026-11-16 16:18:07.553 xctest[81285:69565660] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-DEE8A8F8-24C2-4306-BEF6-B22B91D4F4A6/2026/Loose project/docs/Filed capture.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:08.088 xctest[81285:69565073] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-DEE8A8F8-24C2-4306-BEF6-B22B91D4F4A6/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:08.641 xctest[81285:69565959] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-DEE8A8F8-24C2-4306-BEF6-B22B91D4F4A6/2026/editing/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testOrganisationAndColumnMoveKeepDirtyFiledNoteAndRecentWorking]' passed (1.802 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testOrganisationMovesOnlyLooseProjectsAndCreationUsesUnsorted]' started.
+2026-11-16 16:18:09.256 xctest[81285:69565661] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-DB46346D-EDFB-4987-9837-B762BC44A1F3/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testOrganisationMovesOnlyLooseProjectsAndCreationUsesUnsorted]' passed (0.013 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testPartialLayoutPermissionFailureAndRetryNeverMergeOrLoseProjects]' started.
+2026-11-16 16:18:09.266 xctest[81285:69565073] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-C551D0AC-7C23-4457-9C30-AF425E845944/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:09.269 xctest[81285:69565661] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-C551D0AC-7C23-4457-9C30-AF425E845944/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:09.272 xctest[81285:69565661] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-C551D0AC-7C23-4457-9C30-AF425E845944/2026/done/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:18:09.275 xctest[81285:69565959] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-C551D0AC-7C23-4457-9C30-AF425E845944/2026/research/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testPartialLayoutPermissionFailureAndRetryNeverMergeOrLoseProjects]' passed (0.016 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testStalePreviewCollisionAndLinkedCategoryRefuseChanges]' started.
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testStalePreviewCollisionAndLinkedCategoryRefuseChanges]' passed (0.003 seconds).
+Test Suite 'ProjectOrganisationTests' passed at 2026-11-16 16:18:09.281.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 4.061 (4.061) seconds
+Test Suite 'ProjectStoreTests' started at 2026-11-16 16:18:09.281.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testColumnsPersistAcrossRenameButNotReplacementOrYearMove]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testColumnsPersistAcrossRenameButNotReplacementOrYearMove]' passed (0.013 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyRejectsSymlinkAndFailedDestinationThenRetries]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyRejectsSymlinkAndFailedDestinationThenRetries]' passed (0.008 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyUsesSnapshotCreatesDocsAndDoesNotOverwriteCollisions]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyUsesSnapshotCreatesDocsAndDoesNotOverwriteCollisions]' passed (0.007 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testDiscoveryIsShallowAndSkipsHiddenFilesAndLinks]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testDiscoveryIsShallowAndSkipsHiddenFilesAndLinks]' passed (0.001 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testMalformedUnsupportedAndLinkedMetadataAreNeverOverwritten]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testMalformedUnsupportedAndLinkedMetadataAreNeverOverwritten]' passed (0.007 seconds).
+Test Suite 'ProjectStoreTests' passed at 2026-11-16 16:18:09.317.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.036 (0.036) seconds
+Test Suite 'QuickNotesStoreTests' started at 2026-11-16 16:18:09.317.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation]' passed (0.006 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testCreateDoesNotOverwriteAndDiscoveryIsShallowAndSorted]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testCreateDoesNotOverwriteAndDiscoveryIsShallowAndSorted]' passed (0.006 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testMalformedUnsupportedAndLinkedHistoryIsPreserved]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testMalformedUnsupportedAndLinkedHistoryIsPreserved]' passed (0.004 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testPermissionFailureRetryAndEmptyDraftCleanupGuards]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testPermissionFailureRetryAndEmptyDraftCleanupGuards]' passed (0.005 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testSaveAsAndExternalFilesDoNotInheritAssignment]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testSaveAsAndExternalFilesDoNotInheritAssignment]' passed (0.003 seconds).
+Test Suite 'QuickNotesStoreTests' passed at 2026-11-16 16:18:09.341.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.024 (0.024) seconds
+Test Suite 'WorkspacePerformanceTests' started at 2026-11-16 16:18:09.341.
+Test Case '-[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence]' started.
+$HOME/Documents/recovery checkout/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/WorkspacePerformanceTests.swift:9: -[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence] : Test skipped - Opt-in release measurement: PRESSCOCKPIT_MEASURE=1 scripts/swiftpm.sh test -c release --filter WorkspacePerformanceTests
+Test Case '-[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence]' skipped (0.000 seconds).
+Test Suite 'WorkspacePerformanceTests' passed at 2026-11-16 16:18:09.341.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'WorkspaceTests' started at 2026-11-16 16:18:09.341.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testActiveProjectFileIsSelectedUnderUnassignedWithoutImportingIt]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testActiveProjectFileIsSelectedUnderUnassignedWithoutImportingIt]' passed (0.127 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testBoardSelectionAndRefreshKeepTheSameEditorAndUndo]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testBoardSelectionAndRefreshKeepTheSameEditorAndUndo]' passed (0.199 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testClosedDocumentIsNotDisplayedWhenShellReopens]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testClosedDocumentIsNotDisplayedWhenShellReopens]' passed (0.093 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNarrowAndWideWindowsAndPageNavigationKeepTheEditor]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNarrowAndWideWindowsAndPageNavigationKeepTheEditor]' passed (0.073 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity]' passed (0.148 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNewProjectPromptCancelCreateAndRetryKeepQuickNoteState]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNewProjectPromptCancelCreateAndRetryKeepQuickNoteState]' passed (2.657 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow]' passed (1.429 seconds).
+Test Suite 'WorkspaceTests' passed at 2026-11-16 16:18:14.069.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 4.727 (4.728) seconds
+Test Suite 'PressCockpitEditorPackageTests.xctest' passed at 2026-11-16 16:18:14.069.
+	 Executed 81 tests, with 2 tests skipped and 0 failures (0 unexpected) in 25.948 (25.957) seconds
+Test Suite 'All tests' passed at 2026-11-16 16:18:14.069.
+	 Executed 81 tests, with 2 tests skipped and 0 failures (0 unexpected) in 25.948 (25.964) seconds
+FINDER create-to-board milliseconds (5 trials): [196.355708, 280.782833, 185.140167, 188.101708, 187.507167]
+FINDER burst=40 callbacks=1; nested writes=20 callbacks=0; idle=500ms callbacks=0
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

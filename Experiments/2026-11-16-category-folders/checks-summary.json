@@ -1,0 +1,17 @@
+{
+  "finder_flat_year_create_to_board_ms": [
+    196.355708,
+    280.782833,
+    185.140167,
+    188.101708,
+    187.507167
+  ],
+  "finder_median_ms": 188.101708,
+  "tests_total": 81,
+  "tests_passed": 79,
+  "tests_skipped": 2,
+  "failures": 0,
+  "suite_seconds": 25.964,
+  "category_latency_benchmark": false,
+  "note": "Retained flat-year observer check, not category-folder move timing or physical input latency."
+}

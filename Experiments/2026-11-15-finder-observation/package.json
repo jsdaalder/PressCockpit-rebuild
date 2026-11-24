@@ -1,0 +1,8 @@
+{
+  "app": "/private/tmp/presscockpit-rebuild/PressCockpit Editor.app",
+  "version": "0.9",
+  "build": "10",
+  "executable_sha256": "5d1c40ea5e4b81d5690768c99bb6aed4f05c295892753127e2328c54aa8c6290",
+  "launched": false,
+  "reason": "Preserve the running user session; quit/relaunch explicitly to use build 10."
+}

@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-13",
+  "version": "0.7",
+  "build": 8,
+  "bundle": "nl.presscockpit.naming-check",
+  "fixture_root": "/private/tmp/presscockpit-rebuild/naming-ui",
+  "ui_executable_sha256": "7798825ae7ae52810ca62b7d8a95a05453ef90966445abd83721888aafdf01f5",
+  "checks": {
+    "blank_capture_and_simplified_toolbar": true,
+    "assignment_saves_readable_source_and_project_copy": true,
+    "quick_notes_filename_edit": true,
+    "project_row_rename": true,
+    "renamed_project_note_opens_selected_in_quick_notes": true,
+    "external_open_saves_pending_edit_and_typora_displays_it": true,
+    "finder_selects_exact_current_note": true,
+    "source_and_copy_remain_independent": true,
+    "history_destination_matches_renamed_copy": true,
+    "existing_fixture_unchanged": true
+  },
+  "default_markdown_app": {
+    "path": "/Applications/Typora.app",
+    "bundle": "abnerworks.Typora"
+  },
+  "user_app_forced_restart": false,
+  "notes": "Native UI checks preceded final pending-name/status/button and native-save safety corrections. The final 61-check AppKit release suite covers those corrections, including post-rename saving without a redundant prompt and declining external overwrites for both external files and protected drafts.",
+  "delivered_executable_sha256": "c41b573984c55163707994705e8e1eaa8685ed9c85c6b9d9daf0f914343270bb",
+  "launcher_build_succeeded": true,
+  "no_remaining_test_processes": true
+}

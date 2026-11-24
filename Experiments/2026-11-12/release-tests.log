@@ -1,0 +1,103 @@
+Test Suite 'All tests' started at 2026-11-12 11:34:04.619.
+Test Suite 'PressCockpitEditorPackageTests.xctest' started at 2026-11-12 11:34:04.625.
+Test Suite 'EditorPerformanceTests' started at 2026-11-12 11:34:04.625.
+Test Case '-[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence]' started.
+Test Case '-[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence]' passed (2.728 seconds).
+Test Suite 'EditorPerformanceTests' passed at 2026-11-12 11:34:07.353.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.728 (2.729) seconds
+Test Suite 'MarkdownDocumentTests' started at 2026-11-12 11:34:07.353.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' passed (0.000 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' passed (0.675 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' passed (0.095 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' passed (0.064 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' passed (0.051 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' passed (0.026 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' passed (0.029 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' passed (0.057 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' passed (0.032 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' passed (0.019 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' passed (0.033 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' passed (0.196 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' passed (0.058 seconds).
+Test Suite 'MarkdownDocumentTests' passed at 2026-11-12 11:34:08.691.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.336 (1.338) seconds
+Test Suite 'ProjectStoreTests' started at 2026-11-12 11:34:08.691.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testColumnsPersistAcrossRenameButNotReplacementOrYearMove]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testColumnsPersistAcrossRenameButNotReplacementOrYearMove]' passed (0.015 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyRejectsSymlinkAndFailedDestinationThenRetries]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyRejectsSymlinkAndFailedDestinationThenRetries]' passed (0.008 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyUsesSnapshotCreatesDocsAndDoesNotOverwriteCollisions]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyUsesSnapshotCreatesDocsAndDoesNotOverwriteCollisions]' passed (0.008 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testDiscoveryIsShallowAndSkipsHiddenFilesAndLinks]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testDiscoveryIsShallowAndSkipsHiddenFilesAndLinks]' passed (0.002 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testMalformedUnsupportedAndLinkedMetadataAreNeverOverwritten]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testMalformedUnsupportedAndLinkedMetadataAreNeverOverwritten]' passed (0.004 seconds).
+Test Suite 'ProjectStoreTests' passed at 2026-11-12 11:34:08.728.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.036 (0.037) seconds
+Test Suite 'WorkspacePerformanceTests' started at 2026-11-12 11:34:08.728.
+Test Case '-[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence]' started.
+Test Case '-[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence]' passed (1.715 seconds).
+Test Suite 'WorkspacePerformanceTests' passed at 2026-11-12 11:34:10.443.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.715 (1.716) seconds
+Test Suite 'WorkspaceTests' started at 2026-11-12 11:34:10.443.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testBoardSelectionAndRefreshKeepTheSameEditorAndUndo]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testBoardSelectionAndRefreshKeepTheSameEditorAndUndo]' passed (0.212 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testClosedDocumentIsNotDisplayedWhenShellReopens]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testClosedDocumentIsNotDisplayedWhenShellReopens]' passed (0.095 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNarrowWindowAndFocusWritingKeepRoomForTheEditor]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNarrowWindowAndFocusWritingKeepRoomForTheEditor]' passed (0.082 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow]' passed (1.297 seconds).
+Test Suite 'WorkspaceTests' passed at 2026-11-12 11:34:12.130.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.686 (1.687) seconds
+Test Suite 'PressCockpitEditorPackageTests.xctest' passed at 2026-11-12 11:34:12.130.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 7.503 (7.505) seconds
+Test Suite 'All tests' passed at 2026-11-12 11:34:12.130.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 7.503 (7.511) seconds
+EDITOR_PERFORMANCE_JSON=[{"bytes":16384,"harness_rss_after_20_cycles_bytes":136298496,"harness_rss_before_bytes":70860800,"insert_and_layout_ms":[1.4612083323299885,1.1301250196993351,1.1402503587305546,1.2455419637262821,1.1179167777299881,1.2148749083280563,1.0595000348985195,1.1027497239410877,1.0733753442764282,1.3895831070840359,1.077958382666111,1.0642502456903458,1.2861248105764389,0.98737515509128571,0.99291699007153511,1.0222080163657665,1.0080416686832905,0.99820829927921295,1.0121669620275497,1.0036248713731766,1.2318748049438,1.1108750477433205,1.539125107228756,2.138916403055191,1.6043335199356079,1.1458336375653744,1.0976246558129787,1.2393747456371784,1.0381666943430901,1.0378332808613777,1.2832502834498882,1.1313753202557564,1.0171667672693729,1.0492084547877312,1.0086246766149998,1.0072500444948673,1.005999743938446,1.0657082311809063,1.0906667448580265,1.0328330099582672,1.1658333241939545,1.0373750701546669,1.0065417736768723,1.1314167641103268,0.98445825278759003,0.97087537869811058,0.97108352929353714,0.99170859903097153,1.0537914931774139,1.0203332640230656,1.0643335990607738,1.0575000196695328,1.0033752769231796,1.0088752023875713,0.9962916374206543,1.0483334772288799,1.1273748241364956,1.0788752697408199,1.2532919645309448,1.0026250965893269,1.4493330381810665,1.0926253162324429,1.030708197504282,1.0385834611952305,1.0022083297371864,1.0148747824132442,1.0224166326224804,1.0507917031645775,1.039416529238224,1.046166755259037,1.2604165822267532,1.0089166462421417,0.985708087682724,0.98445871844887733,0.98787480965256691,1.0080002248287201,1.0190415196120739,1.0353750549256802,1.0042502544820309,1.0154163464903831,1.1674584820866585,1.0693753138184547,1.0730414651334286,1.0127504356205463,1.0157916694879532,1.040041446685791,1.2074997648596764,0.98437489941716194,0.9912499226629734,1.0229586623609066,1.0100416839122772,1.0051666758954525,1.0024583898484707,1.0647084563970566,1.1282912455499172,0.98679168149828911,1.017875038087368,1.055500004440546,1.127166673541069,1.0505416430532932],"paste_131072_bytes_and_layout_ms":[8.695666678249836,3.1254999339580536,2.9299585148692131,3.2905419357120991,3.0893748626112938],"scroll_to_end_and_layout_ms":[2.4100416339933872,2.328499685972929,2.357166726142168,2.3214998655021191,2.4556666612625122],"warm_open_and_layout_ms":[133.04516673088074,42.279083281755447,28.873416595160961,26.771208271384239,28.877874836325645]},{"bytes":1048576,"harness_rss_after_20_cycles_bytes":156794880,"harness_rss_before_bytes":136560640,"insert_and_layout_ms":[1.252791378647089,1.14100007340312,1.1279582977294922,1.2334166094660759,1.0831248946487904,1.1024167761206627,1.0873749852180481,1.089541707187891,1.2220833450555801,1.081541646271944,1.1035832576453686,1.0984581895172596,1.1077499948441982,1.094041857868433,1.0964167304337025,1.10587477684021,1.124916598200798,1.1206245981156826,1.3085831888020039,1.0695415548980236,1.2270417064428329,1.1337501928210258,1.0982914827764034,1.0878331959247589,1.0885419324040413,1.0835416615009308,1.0929582640528679,1.0982085950672626,1.1034584604203701,1.0881666094064713,1.3005835935473442,1.0549998842179775,1.0478752665221691,1.0508331470191479,1.0614166967570782,1.0665003210306168,1.0760417208075523,1.0753334499895573,1.0919165797531605,1.0670418851077557,1.2495829723775387,1.1238334700465202,1.0988335125148296,1.1038333177566528,1.2237918563187122,1.1067497543990612,1.2831250205636024,1.0857498273253441,1.0976665653288364,1.0754582472145557,1.0969163849949837,1.104000024497509,1.1132084764540195,1.1122087016701698,1.099166925996542,1.1085835285484791,1.124541275203228,1.1015417985618114,1.1027916334569454,1.0967915877699852,1.3286666944622993,1.0978332720696926,1.0878331959247589,1.0702083818614483,1.0654167272150517,1.0735415853559971,1.0879584588110447,1.1241668835282326,1.0869582183659077,1.0877917520701885,1.0860832408070564,1.0827500373125076,1.1011669412255287,1.0894583538174629,1.095999963581562,1.293958630412817,1.0753748938441277,1.0791248641908169,1.0673748329281807,1.053166575729847,1.2964583002030849,1.1656251735985279,1.1085835285484791,1.087916549295187,1.1047497391700745,1.0828748345375061,1.0846666991710663,1.1090002954006195,1.1008335277438164,1.2725833803415298,1.0607084259390831,1.0771667584776878,1.071833074092865,1.0530417785048485,1.0542082600295544,1.113958191126585,1.1770003475248814,1.1339997872710228,1.1157500557601452,1.113000325858593],"paste_131072_bytes_and_layout_ms":[2.8710830956697464,2.9053753241896629,2.9968749731779099,2.8726663440465927,3.0327918939292431],"scroll_to_end_and_layout_ms":[2.245625015348196,2.2324998863041401,2.3440420627593994,2.2422918118536472,2.3441663943231106],"warm_open_and_layout_ms":[28.240750078111887,24.906458333134651,26.79420867934823,25.111333467066288,25.417875032871962]}]
+WORKSPACE_PERFORMANCE_JSON=[{"harness_peak_rss_bytes":216301568,"project_folders":100,"scan_ms":[6.5695415250957012,11.208875104784966,10.223499964922667,11.093666777014732,10.413458105176687],"scan_render_layout_ms":[55.028416682034731,47.060625161975622,49.98308327049017,50.680999644100666,47.003499697893858]},{"harness_peak_rss_bytes":216301568,"project_folders":1000,"scan_ms":[115.31979171559215,54.906583391129971,56.529291439801455,55.387833155691624,53.294208366423845],"scan_render_layout_ms":[96.905875019729137,103.58495824038982,116.21479177847505,93.71349960565567,89.970708359032869]}]
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+[0/1] Planning build
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--58304C5D6DBC2206.txt
+[3/5] Compiling PressCockpitEditor MarkdownDocument.swift
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Sources/PressCockpitEditor/MarkdownDocument.swift:36:15: warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 34 |     override nonisolated init() {
+ 35 |         // AppKit creates concurrently readable documents off-main despite the SDK's init annotation.
+ 36 |         super.init()
+    |               `- warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 37 |     }
+ 38 | 
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSDocument.h:98:1: note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 96 | You can override this method to perform initialization that must be done both when creating new empty documents and when opening existing documents. Your override must invoke super to initialize private NSDocument instance variables. It must never return nil. If an error can occur during object initialization, check for the error in an override of -initWithType:error:, -initWithContentsOfURL:ofType:error:, or -initForURL:withContentsOfURL:ofType:error:, because those methods can return NSErrors.
+ 97 | */
+ 98 | - (instancetype)init NS_DESIGNATED_INITIALIZER;
+    | `- note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 99 | 
+100 | #pragma mark *** Creation ***
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[3/7] Write Objects.LinkFileList
+[4/7] Linking PressCockpitEditor
+[6/8] Compiling PressCockpitEditorTests EditorPerformanceTests.swift
+[6/8] Write Objects.LinkFileList
+[7/8] Linking PressCockpitEditorPackageTests
+Build complete! (5.08s)

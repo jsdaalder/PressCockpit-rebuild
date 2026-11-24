@@ -1,0 +1,28 @@
+{
+  "project": "/private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget",
+  "word_file": "/private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget/Council Café & Budget.docx",
+  "readme_file": "/private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget/readme.md",
+  "file_sha256": {
+    "Council Café & Budget.docx": "cc423528c9f11dca2488c9e11d467fd04242e5d857b166059c6403b5cdda3097",
+    "readme.md": "4900bf3e8e9a1d92f52e2d995fe70eb8ed5f97498fce733126f98e6b146dae00"
+  },
+  "starter_entries": [
+    "Council Café & Budget.docx",
+    "docs",
+    "readme.md"
+  ],
+  "word_zip_and_xml_valid": true,
+  "board_metadata_untouched": true,
+  "no_staging_residue": true,
+  "quick_note_retained": true,
+  "native_create_and_unsorted_card": "visually verified",
+  "native_duplicate_and_readme": "Visually verified duplicate refusal, retained retry name, cancellation, all three folder entries, original-path readme opening in Quick Notes, and return to the intact quick draft.",
+  "duplicate_preserved_file_hashes": true,
+  "isolated_process_exited": true,
+  "docx_render": {
+    "pages": 1,
+    "page_image_sha256": "6651edad6f09a744db424c76134608f3450b1fb68b7480367f2a6a1eb69838ba",
+    "review": "Full-page PNG inspected; project title and accented character visible, no clipping or layout defects.",
+    "renderer": "documents/render_docx.py using bundled headless LibreOffice via runtime override; desktop LibreOffice not used."
+  }
+}

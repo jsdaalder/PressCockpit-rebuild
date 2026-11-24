@@ -1,0 +1,106 @@
+import XCTest
+@testable import PressCockpitEditor
+
+final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
+    private let manager = FileManager.default
+    private func folder() throws -> URL {
+        let root = manager.temporaryDirectory.appendingPathComponent("presscockpit-notes-test-\(UUID())")
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+    private func rejects(_ work: () async throws -> Void) async {
+        do { try await work(); XCTFail("Expected operation to fail") } catch { }
+    }
+    func testCreateDoesNotOverwriteAndDiscoveryIsShallowAndSorted() async throws {
+        let root = try folder(); defer { try? manager.removeItem(at: root) }
+        let store = QuickNotesStore()
+        var created: [QuickNote] = []
+        for _ in 0..<15 { created.append(try await store.create(in: root)) }
+        XCTAssertEqual(Set(created.map(\.url)).count, 15)
+        try Data("first".utf8).write(to: created[0].url)
+        try manager.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: created[0].url.path)
+        try manager.createDirectory(at: root.appendingPathComponent("nested"), withIntermediateDirectories: false)
+        try Data().write(to: root.appendingPathComponent("nested/ignore.md"))
+        try Data().write(to: root.appendingPathComponent(".hidden.md"))
+        try Data().write(to: root.appendingPathComponent("ignore.pdf"))
+        try manager.createSymbolicLink(at: root.appendingPathComponent("linked.md"), withDestinationURL: created[0].url)
+        let loaded = try await store.load(root)
+        XCTAssertEqual(loaded.notes.count, 15)
+        XCTAssertEqual(loaded.notes.last?.url, created[0].url)
+        XCTAssertNil(loaded.historyIssue)
+        XCTAssertTrue(loaded.notes.allSatisfy { $0.assignments.isEmpty })
+        XCTAssertEqual(try Data(contentsOf: created[0].url), Data("first".utf8))
+    }
+    func testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation() async throws {
+        let root = try folder(); defer { try? manager.removeItem(at: root) }
+        let store = QuickNotesStore(), draft = try await store.create(in: root)
+        let destination = root.appendingPathComponent("destination.md")
+        try await store.recordAssignment(in: root, source: draft.url, project: "Project", destination: destination)
+        let initial = try await QuickNotesStore().load(root)
+        let before = try XCTUnwrap(initial.notes.first)
+        XCTAssertEqual(before.assignments.map(\.project), ["Project"])
+        try Data("edited".utf8).write(to: draft.url, options: .atomic)
+        try await store.reconcileSave(in: root, previous: before, savedURL: draft.url)
+        var reloaded = try await store.load(root)
+        XCTAssertEqual(reloaded.notes.first?.assignments, before.assignments)
+        // A second rapid save can finish before the UI reloads its previous identity.
+        try Data("newer".utf8).write(to: draft.url, options: .atomic)
+        try await store.reconcileSave(in: root, previous: before, savedURL: draft.url)
+        let renamed = root.appendingPathComponent("renamed.md")
+        try manager.moveItem(at: draft.url, to: renamed)
+        reloaded = try await QuickNotesStore().load(root)
+        XCTAssertEqual(reloaded.notes.first?.assignments, before.assignments)
+        try manager.removeItem(at: renamed)
+        try Data("replacement".utf8).write(to: renamed)
+        reloaded = try await store.load(root)
+        XCTAssertEqual(reloaded.notes.first?.assignments, [])
+    }
+    func testMalformedUnsupportedAndLinkedHistoryIsPreserved() async throws {
+        let root = try folder(); defer { try? manager.removeItem(at: root) }
+        let store = QuickNotesStore(), draft = try await store.create(in: root)
+        let metadata = root.appendingPathComponent(".presscockpit-notes.json")
+        for text in ["broken", "{\"version\":99,\"records\":{}}"] {
+            try Data(text.utf8).write(to: metadata)
+            let loaded = try await store.load(root)
+            XCTAssertNotNil(loaded.historyIssue)
+            XCTAssertEqual(loaded.notes.count, 1)
+            await rejects { try await store.recordAssignment(in: root, source: draft.url, project: "Project", destination: draft.url) }
+            XCTAssertEqual(try String(contentsOf: metadata, encoding: .utf8), text)
+        }
+        let other = root.appendingPathComponent("outside.json")
+        try Data("{\"version\":1,\"records\":{}}".utf8).write(to: other)
+        try manager.removeItem(at: metadata)
+        try manager.createSymbolicLink(at: metadata, withDestinationURL: other)
+        await rejects { try await store.recordAssignment(in: root, source: draft.url, project: "Project", destination: draft.url) }
+        XCTAssertEqual(try String(contentsOf: other, encoding: .utf8), "{\"version\":1,\"records\":{}}")
+    }
+    func testPermissionFailureRetryAndEmptyDraftCleanupGuards() async throws {
+        let root = try folder(); defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path); try? manager.removeItem(at: root) }
+        let store = QuickNotesStore(), draft = try await store.create(in: root)
+        try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
+        await rejects { _ = try await store.create(in: root) }
+        await rejects { try await store.recordAssignment(in: root, source: draft.url, project: "Project", destination: draft.url) }
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
+        try await store.recordAssignment(in: root, source: draft.url, project: "Project", destination: draft.url)
+        let other = try await store.create(in: root)
+        try await store.discardEmptyDraft(other)
+        XCTAssertFalse(manager.fileExists(atPath: other.url.path))
+        try Data("keep".utf8).write(to: draft.url)
+        try await store.discardEmptyDraft(draft)
+        XCTAssertEqual(try Data(contentsOf: draft.url), Data("keep".utf8))
+    }
+    func testSaveAsAndExternalFilesDoNotInheritAssignment() async throws {
+        let root = try folder(); defer { try? manager.removeItem(at: root) }
+        let outside = try folder(); defer { try? manager.removeItem(at: outside) }
+        let store = QuickNotesStore(), first = try await store.create(in: root)
+        try await store.recordAssignment(in: root, source: first.url, project: "A", destination: outside)
+        let loaded = try await store.load(root), other = try await store.create(in: root)
+        try await store.reconcileSave(in: root, previous: loaded.notes.first, savedURL: other.url)
+        let after = try await store.load(root)
+        XCTAssertEqual(after.notes.first(where: { $0.url == other.url })?.assignments, [])
+        let external = try await store.create(in: outside)
+        try await store.recordAssignment(in: root, source: external.url, project: "B", destination: root)
+        let externalList = try await store.load(outside)
+        XCTAssertEqual(externalList.notes.first?.assignments, [])
+    }
+}

@@ -1,0 +1,15 @@
+[render_docx] $ $HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override/soffice -env:UserInstallation=file:///private/tmp/soffice_profile__suuzwo5 --invisible --headless --norestore --convert-to pdf --outdir /private/tmp/soffice_convert_h8tkc7q4 /private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget/Council Café & Budget.docx
+convert /private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget/Council Café & Budget.docx as a Writer document -> /private/tmp/soffice_convert_h8tkc7q4/Council Café & Budget.pdf using filter : writer_pdf_Export
+
+Fontconfig warning: no <cachedir> elements found. Check configuration.
+Fontconfig warning: adding <cachedir>/@.__________________________________________________OOO/var/cache/fontconfig</cachedir>
+Fontconfig warning: adding <cachedir prefix="xdg">fontconfig</cachedir>
+
+[render_docx] $ $HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/override/soffice -env:UserInstallation=file:///private/tmp/soffice_profile_0tl9vl_3 --invisible --headless --norestore --convert-to pdf --outdir /private/tmp/soffice_convert_42x7lxzx /private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget/Council Café & Budget.docx
+convert /private/tmp/presscockpit-rebuild/new-project-ui/Projects/2026/Council Café & Budget/Council Café & Budget.docx as a Writer document -> /private/tmp/soffice_convert_42x7lxzx/Council Café & Budget.pdf using filter : writer_pdf_Export
+
+Fontconfig warning: no <cachedir> elements found. Check configuration.
+Fontconfig warning: adding <cachedir>/@.__________________________________________________OOO/var/cache/fontconfig</cachedir>
+Fontconfig warning: adding <cachedir prefix="xdg">fontconfig</cachedir>
+
+Pages rendered to /private/tmp/presscockpit-rebuild/new-project-qa/actual

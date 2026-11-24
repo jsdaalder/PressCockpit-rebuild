@@ -1,0 +1,27 @@
+[0/1] Planning build
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--58304C5D6DBC2206.txt
+[3/4] Compiling PressCockpitEditorTests DraftTests.swift
+[3/5] Write Objects.LinkFileList
+[4/5] Linking PressCockpitEditorPackageTests
+Build complete! (5.94s)
+Test Suite 'Selected tests' started at 2026-11-16 16:21:38.391.
+Test Suite 'PressCockpitEditorPackageTests.xctest' started at 2026-11-16 16:21:38.400.
+Test Suite 'ProjectOrganisationTests' started at 2026-11-16 16:21:38.400.
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testPartialLayoutPermissionFailureAndRetryNeverMergeOrLoseProjects]' started.
+2026-11-16 16:21:38.527 xctest[81526:69577989] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-91C59118-F171-4F19-80E2-57A807835830/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:21:38.531 xctest[81526:69577989] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-91C59118-F171-4F19-80E2-57A807835830/2026/unsorted/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:21:38.536 xctest[81526:69577989] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-91C59118-F171-4F19-80E2-57A807835830/2026/done/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-16 16:21:38.539 xctest[81526:69577989] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-organise-91C59118-F171-4F19-80E2-57A807835830/2026/research/Loose project because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.ProjectOrganisationTests testPartialLayoutPermissionFailureAndRetryNeverMergeOrLoseProjects]' passed (0.142 seconds).
+Test Suite 'ProjectOrganisationTests' passed at 2026-11-16 16:21:38.542.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.142 (0.142) seconds
+Test Suite 'PressCockpitEditorPackageTests.xctest' passed at 2026-11-16 16:21:38.542.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.142 (0.142) seconds
+Test Suite 'Selected tests' passed at 2026-11-16 16:21:38.542.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.142 (0.151) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

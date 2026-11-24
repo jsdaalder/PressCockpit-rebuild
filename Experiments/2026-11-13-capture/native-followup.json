@@ -1,0 +1,18 @@
+{
+  "copied_release_executable_sha256_before_test_signing": "82abf5f23a2db4aef638a7e9c52266f981b686b9cd3a8f6298e2b5e5a9cc839e",
+  "test_signed_executable_sha256": "f82562f03d0fdb0e8797298ca4ff8d57b013b04301a4ad6238b77f44e75678e4",
+  "signature_note": "Copied executable matched the delivered binary before re-signing for the separate test identity. Signature metadata differs afterward.",
+  "source_commit": "bc7f478",
+  "original_draft": "/private/tmp/presscockpit-rebuild/capture-ui/drafts/Draft 2026-11-13 13.16.33 965E8FD3-8185-43BB-8B15-501E83DD3CB1.md",
+  "original_utf8_bytes": 67,
+  "restart_after_clean_quit": "Visually verified correct draft text, focused native editor, selected draft row and automatic draft mode on the delivered code.",
+  "save_as": "Native panel saved a named file outside drafts; retained original exact UTF-8 bytes and displayed filed file as selected open-file row.",
+  "filed_copy": "/private/tmp/presscockpit-rebuild/capture-ui/Filed phone call 2026-11-13.md",
+  "filed_copy_requires_explicit_save": true,
+  "protected_original_retained": true,
+  "draft_file_count": 2,
+  "explicit_save_of_filed_edit": "Visually observed Modified before Cmd-S and Saved afterward; disk assertion verified exact filed edit.",
+  "original_unchanged_after_filed_edit_and_save": true,
+  "isolated_test_process_exited": true,
+  "scope": "Only local synthetic capture-ui files and the separate capture-check process were used; user app/session remained untouched."
+}

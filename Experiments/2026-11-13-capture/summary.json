@@ -1,0 +1,96 @@
+[
+  {
+    "kind": "EDITOR_PERFORMANCE_JSON",
+    "bytes": 16384,
+    "harness_rss_after_20_cycles_bytes": 177094656,
+    "harness_rss_before_bytes": 172392448,
+    "insert_and_layout_ms": {
+      "n": 100,
+      "median": 1.0686877649277449,
+      "min": 0.9945002384483814,
+      "max": 1.4837081544101238
+    },
+    "paste_131072_bytes_and_layout_ms": {
+      "n": 5,
+      "median": 3.234750125557184,
+      "min": 2.8744167648255825,
+      "max": 3.657374996691942
+    },
+    "scroll_to_end_and_layout_ms": {
+      "n": 5,
+      "median": 2.3795831948518753,
+      "min": 2.306958194822073,
+      "max": 2.583958674222231
+    },
+    "warm_open_and_layout_ms": {
+      "n": 5,
+      "median": 15.190083533525467,
+      "min": 10.830291546881199,
+      "max": 18.141208682209253
+    }
+  },
+  {
+    "kind": "EDITOR_PERFORMANCE_JSON",
+    "bytes": 1048576,
+    "harness_rss_after_20_cycles_bytes": 191971328,
+    "harness_rss_before_bytes": 177422336,
+    "insert_and_layout_ms": {
+      "n": 100,
+      "median": 1.1063748970627785,
+      "min": 1.074166502803564,
+      "max": 1.3894997537136078
+    },
+    "paste_131072_bytes_and_layout_ms": {
+      "n": 5,
+      "median": 2.959583420306444,
+      "min": 2.9405830428004265,
+      "max": 3.013291861861944
+    },
+    "scroll_to_end_and_layout_ms": {
+      "n": 5,
+      "median": 2.2929166443645954,
+      "min": 2.25845817476511,
+      "max": 2.4022082798182964
+    },
+    "warm_open_and_layout_ms": {
+      "n": 5,
+      "median": 22.199875209480524,
+      "min": 19.24083335325122,
+      "max": 23.96520832553506
+    }
+  },
+  {
+    "kind": "WORKSPACE_PERFORMANCE_JSON",
+    "harness_peak_rss_bytes": 233930752,
+    "project_folders": 100,
+    "scan_ms": {
+      "n": 5,
+      "median": 17.028083559125662,
+      "min": 6.172791589051485,
+      "max": 17.819291912019253
+    },
+    "scan_render_layout_ms": {
+      "n": 5,
+      "median": 62.78950022533536,
+      "min": 62.10620841011405,
+      "max": 65.23587508127093
+    }
+  },
+  {
+    "kind": "WORKSPACE_PERFORMANCE_JSON",
+    "harness_peak_rss_bytes": 233930752,
+    "project_folders": 1000,
+    "scan_ms": {
+      "n": 5,
+      "median": 59.7652499563992,
+      "min": 59.03145857155323,
+      "max": 63.429208006709814
+    },
+    "scan_render_layout_ms": {
+      "n": 5,
+      "median": 117.31229163706303,
+      "min": 115.11891661211848,
+      "max": 122.35295865684748
+    }
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "version": "0.10",
+  "build": "12",
+  "source_repository": "repository root",
+  "app": "/private/tmp/presscockpit-rebuild/PressCockpit Editor.app",
+  "executable_sha256": "b157cc3925b88b331c4528136da986b949bdf75ed9bfca8f2097bc05080c504b",
+  "launched": false,
+  "real_projects_reorganised": false
+}

@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-13",
+  "version": "0.6",
+  "build": "7",
+  "isolated_bundle": "nl.presscockpit.fresh-note-check",
+  "executable_sha256": "acf761268a4a1d6e1945877637f27bab55879b4b4d024b2fff10080546babd01",
+  "synthetic_root": "/private/tmp/presscockpit-rebuild/fresh-note-ui",
+  "checks": {
+    "startup_blank_focused_previous_note_unselected": true,
+    "first_edit_adds_selected_row": true,
+    "sidebar_returns_fresh_after_protecting_text": true,
+    "previous_capture_reopens_exact_text": true,
+    "project_markdown_opens_original_with_selected_row": true,
+    "relaunch_after_project_file_is_blank_and_focused": true,
+    "untouched_capture_paths_absent_after_quit": true,
+    "seed_and_project_file_bytes_unchanged": true
+  },
+  "user_app_restarted": false,
+  "notes": "One additional short text buffer appeared during native testing and was retained in the isolated drafts folder; it was not deleted. All untouched capture paths checked remain absent.",
+  "delivered_bundle_executable_sha256": "edc0c61a06538855915a64ce9698da31cd134f705bcc8f4254a934462a3dc093",
+  "delivered_bundle": "nl.presscockpit.editor-prototype",
+  "launcher_build_succeeded": true
+}

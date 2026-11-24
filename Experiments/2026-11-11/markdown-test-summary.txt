@@ -1,0 +1,30 @@
+ 96 | You can override this method to perform initialization that must be done both when creating new empty documents and when opening existing documents. Your override must invoke super to initialize private NSDocument instance variables. It must never return nil. If an error can occur during object initialization, check for the error in an override of -initWithType:error:, -initWithContentsOfURL:ofType:error:, or -initForURL:withContentsOfURL:ofType:error:, because those methods can return NSErrors.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' passed (0.029 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:274: error: -[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled] : XCTAssertEqual failed: ("original") is not equal to ("pending original")
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' failed (1.545 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' passed (0.101 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:218: error: -[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits] : XCTAssertEqual failed: ("original") is not equal to ("first original")
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' failed (0.077 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:154: error: -[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere] : XCTAssertNotNil failed
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' failed (0.072 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' passed (0.039 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:114: error: -[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport] : XCTAssertLessThanOrEqual failed: ("824.0") is greater than ("480.0")
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:116: error: -[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport] : XCTAssertTrue failed
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:116: error: -[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport] : XCTAssertTrue failed
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' failed (0.042 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' passed (0.081 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:321: error: -[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched] : XCTAssertEqual failed: ("original") is not equal to ("recovery original")
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:325: error: -[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched] : XCTAssertEqual failed: ("8 bytes") is not equal to ("17 bytes")
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' failed (0.045 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' passed (0.028 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:139: error: -[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle] : XCTAssertEqual failed: ("first second") is not equal to ("first Café 👩🏽‍💻")
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' failed (0.068 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:79: error: -[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave] : XCTAssertEqual failed: ("Optional("Café é 中文 👩🏽‍💻\n[[unknown]] $math$\n")") is not equal to ("Optional("Café é 中文 👩🏽‍💻\n[[unknown|id]] $math$\n")")
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' failed (0.452 seconds).
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:286: error: -[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention] : XCTAssertEqual failed: ("first
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Tests/PressCockpitEditorTests/MarkdownDocumentTests.swift:286: error: -[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention] : XCTAssertEqual failed: ("first
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' failed (0.109 seconds).
+	 Executed 13 tests, with 12 failures (0 unexpected) in 2.687 (2.688) seconds
+	 Executed 14 tests, with 1 test skipped and 12 failures (0 unexpected) in 2.689 (2.691) seconds
+	 Executed 14 tests, with 1 test skipped and 12 failures (0 unexpected) in 2.689 (2.699) seconds

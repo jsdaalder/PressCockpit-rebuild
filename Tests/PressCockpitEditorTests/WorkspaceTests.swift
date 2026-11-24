@@ -1,0 +1,271 @@
+import AppKit
+import XCTest
+@testable import PressCockpitEditor
+
+@MainActor
+final class WorkspaceTests: XCTestCase {
+    private func document(_ text: String, at url: URL) throws -> MarkdownDocument {
+        let document = MarkdownDocument()
+        try Data(text.utf8).write(to: url)
+        try document.read(from: Data(text.utf8), ofType: MarkdownDocument.markdownType)
+        document.fileType = MarkdownDocument.markdownType
+        document.fileURL = url
+        NSDocumentController.shared.addDocument(document)
+        return document
+    }
+
+    private func insert(_ text: String, in document: MarkdownDocument) {
+        document.undoManager!.groupsByEvent = false
+        document.undoManager!.beginUndoGrouping()
+        document.textView!.insertText(text, replacementRange: document.textView!.selectedRange())
+        document.textView!.breakUndoCoalescing()
+        document.undoManager!.endUndoGrouping()
+    }
+
+    private func click(_ title: String, in view: NSView) -> Bool {
+        if let button = view as? NSButton, button.title == title { button.performClick(nil); return true }
+        return view.subviews.contains { click(title, in: $0) }
+    }
+    private func waitForNewProject(in view: NSView) async throws {
+        func enabled(_ view: NSView) -> Bool {
+            if let button = view as? NSButton, button.title == "New project…" { return button.isEnabled }
+            return view.subviews.contains { enabled($0) }
+        }
+        for _ in 0..<200 where !enabled(view) { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(enabled(view))
+    }
+
+    func testBoardSelectionAndRefreshKeepTheSameEditorAndUndo() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-workspace-test-\(UUID())")
+        let year = Calendar.current.component(.year, from: Date())
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("\(year)/A project/docs"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
+        let note = try document("source", at: root.appendingPathComponent("outside.md"))
+        defer { note.close(); workspace.close() }
+        workspace.attach(note)
+        let editor = try XCTUnwrap(note.textView)
+        let view = note.makeEditorView()
+        insert("draft ", in: note)
+        let selection = editor.selectedRange()
+        let board = try await ProjectStore().load(projectsRoot: root, year: year)
+        workspace.useProjectsRoot(root, remember: false)
+        workspace.selectProject(try XCTUnwrap(board.projects.first))
+        workspace.refreshBoard()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(workspace.activeNote === note)
+        XCTAssertTrue(note.textView === editor)
+        XCTAssertTrue(note.makeEditorView() === view)
+        XCTAssertEqual(editor.string, "draft source")
+        XCTAssertEqual(editor.selectedRange(), selection)
+        XCTAssertTrue(note.isDocumentEdited)
+        note.undoManager!.undo()
+        XCTAssertEqual(editor.string, "source")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("outside.md"), encoding: .utf8), "source")
+    }
+
+    func testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-switch-test-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try document("first", at: root.appendingPathComponent("first.md"))
+        let second = try document("second", at: root.appendingPathComponent("second.md"))
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
+        workspace.attach(first)
+        workspace.present()
+        defer { first.close(); second.close(); workspace.close() }
+        let window = workspace.window
+        insert("draft ", in: first)
+        let cancelled = expectation(description: "switch cancelled")
+        workspace.openNote(second.fileURL!) { allowed in XCTAssertFalse(allowed); cancelled.fulfill() }
+        for _ in 0..<50 where workspace.window?.sheets.isEmpty == true { try await Task.sleep(for: .milliseconds(10)) }
+        let cancelSheet = try XCTUnwrap(workspace.window?.sheets.first?.contentView)
+        XCTAssertTrue(click("Cancel", in: cancelSheet))
+        await fulfillment(of: [cancelled], timeout: 5)
+        XCTAssertTrue(workspace.activeNote === first)
+        XCTAssertEqual(first.textView?.string, "draft first")
+        XCTAssertTrue(first.undoManager!.canUndo)
+        let switched = expectation(description: "next note opened")
+        workspace.openNote(second.fileURL!) { allowed in XCTAssertTrue(allowed); switched.fulfill() }
+        for _ in 0..<50 where workspace.window?.sheets.isEmpty == true { try await Task.sleep(for: .milliseconds(10)) }
+        let discardSheet = try XCTUnwrap(workspace.window?.sheets.first?.contentView)
+        XCTAssertTrue(click("Don’t Save", in: discardSheet))
+        await fulfillment(of: [switched], timeout: 5)
+        XCTAssertTrue(workspace.window === window)
+        XCTAssertTrue(workspace.activeNote === second)
+        XCTAssertEqual(second.textView?.string, "second")
+        XCTAssertEqual(try String(contentsOf: first.fileURL!, encoding: .utf8), "first")
+        XCTAssertFalse(second.isDocumentEdited)
+    }
+
+    func testNarrowAndWideWindowsAndPageNavigationKeepTheEditor() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-size-test-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let note = try document("A comfortable writing surface.", at: root.appendingPathComponent("note.md"))
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
+        workspace.attach(note)
+        defer { note.close(); workspace.close() }
+        let window = try XCTUnwrap(workspace.window)
+        window.setContentSize(NSSize(width: 1000, height: 680))
+        window.contentView!.layoutSubtreeIfNeeded()
+        let viewport = try XCTUnwrap(note.textView?.enclosingScrollView)
+        XCTAssertGreaterThan(viewport.frame.width, 480)
+        XCTAssertGreaterThan(viewport.frame.height, 180)
+        let normalWidth = viewport.frame.width
+        workspace.showPage(.projects)
+        XCTAssertEqual(workspace.page, .projects)
+        workspace.showPage(.notes)
+        window.setContentSize(NSSize(width: 1400, height: 900))
+        window.contentView!.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(viewport.frame.width, normalWidth + 200)
+        XCTAssertTrue(workspace.activeNote === note)
+    }
+
+    func testClosedDocumentIsNotDisplayedWhenShellReopens() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-reopen-test-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let note = try document("saved text", at: root.appendingPathComponent("note.md"))
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
+        workspace.attach(note)
+        workspace.present()
+        defer { note.close(); workspace.close() }
+        workspace.window!.performClose(nil)
+        XCTAssertNil(workspace.activeNote)
+        workspace.present()
+        XCTAssertEqual(workspace.window?.title, "PressCockpit")
+        XCTAssertNil(workspace.window?.representedURL)
+        XCTAssertNil(note.textView?.window)
+    }
+
+    func testActiveProjectFileIsSelectedUnderUnassignedWithoutImportingIt() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-active-test-\(UUID())").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("notes"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let noteRoot = root.appendingPathComponent("notes")
+        let store = QuickNotesStore()
+        for _ in 0..<12 { _ = try await store.create(in: noteRoot) }
+        let projectFile = try document("# Project file", at: root.appendingPathComponent("project.md"))
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
+        workspace.useNotesRoot(noteRoot, remember: false)
+        let project = ProjectFolder(id: "context", url: root, name: "Example project", column: .unsorted)
+        let opened: Bool = await withCheckedContinuation { continuation in
+            workspace.openNote(projectFile.fileURL!, project: project) { continuation.resume(returning: $0) }
+        }
+        XCTAssertTrue(opened)
+        defer { projectFile.close(); workspace.close() }
+        for _ in 0..<100 where workspace.quickNotes.count != 12 { try await Task.sleep(for: .milliseconds(10)) }
+        func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+            if let match = view as? T { return match }
+            return view.subviews.compactMap { find(type, in: $0) }.first
+        }
+        let filter = try XCTUnwrap(find(NSSegmentedControl.self, in: workspace.window!.contentView!))
+        filter.selectedSegment = 1
+        XCTAssertTrue(NSApp.sendAction(filter.action!, to: filter.target, from: filter))
+        XCTAssertEqual(workspace.noteURLs.first, projectFile.fileURL)
+        XCTAssertEqual(workspace.noteURLs.count, 13)
+        XCTAssertEqual(workspace.quickNotes.count, 12)
+        let table = try XCTUnwrap(find(NSTableView.self, in: workspace.window!.contentView!))
+        XCTAssertEqual(table.selectedRow, 0)
+        let cell = try XCTUnwrap(workspace.tableView(table, viewFor: table.tableColumns.first, row: 0))
+        func labels(in view: NSView) -> [String] {
+            if let label = view as? NSTextField { return [label.stringValue] }
+            return view.subviews.flatMap { labels(in: $0) }
+        }
+        XCTAssertTrue(labels(in: cell).contains("Example project / project.md"))
+        XCTAssertEqual(workspace.page, .notes)
+    }
+
+    func testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-save-history-test-\(UUID())").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let note = try document("source", at: root.appendingPathComponent("source.md"))
+        let store = QuickNotesStore()
+        try await store.recordAssignment(in: root, source: note.fileURL!, project: "A project", destination: root.appendingPathComponent("copy.md"))
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
+        workspace.useNotesRoot(root, remember: false)
+        for _ in 0..<100 where workspace.quickNotes.first?.assignments.isEmpty != false { try await Task.sleep(for: .milliseconds(10)) }
+        workspace.attach(note)
+        defer { note.close(); workspace.close() }
+        insert("saved ", in: note)
+        let error: (any Error)? = await withCheckedContinuation { continuation in
+            note.save(to: note.fileURL!, ofType: MarkdownDocument.markdownType, for: .saveOperation) { continuation.resume(returning: $0) }
+        }
+        XCTAssertNil(error)
+        for _ in 0..<100 {
+            let loaded = try await store.load(root)
+            if loaded.notes.first?.assignments.map(\.project) == ["A project"] { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let reloaded = try await store.load(root)
+        XCTAssertEqual(reloaded.notes.first?.assignments.map(\.project), ["A project"])
+        XCTAssertEqual(try String(contentsOf: note.fileURL!, encoding: .utf8), "saved source")
+        XCTAssertTrue(note.undoManager!.canUndo)
+    }
+    func testNewProjectPromptCancelCreateAndRetryKeepQuickNoteState() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-create-ui-\(UUID())")
+        let year = Calendar.current.component(.year, from: Date())
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("\(year)/Existing"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
+        workspace.startCapture(); workspace.present()
+        let note = try XCTUnwrap(workspace.activeNote)
+        defer { note.close(); workspace.close() }
+        insert("Phone notes remain here", in: note)
+        let selection = note.textView!.selectedRange()
+        workspace.useProjectsRoot(root, remember: false)
+        for _ in 0..<200 where workspace.board == nil { try await Task.sleep(for: .milliseconds(10)) }
+        workspace.showPage(.projects)
+        try await waitForNewProject(in: workspace.window!.contentView!)
+        XCTAssertTrue(click("New project…", in: workspace.window!.contentView!))
+        let cancelledSheet = try XCTUnwrap(workspace.window!.sheets.first?.contentView)
+        XCTAssertTrue(click("Cancel", in: cancelledSheet))
+        for _ in 0..<100 where !workspace.window!.sheets.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(workspace.board?.projects.count, 1)
+        func nameField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.placeholderString == "Project name" { return field }
+            return view.subviews.compactMap { nameField(in: $0) }.first
+        }
+        XCTAssertTrue(click("New project…", in: workspace.window!.contentView!))
+        let sheet = try XCTUnwrap(workspace.window!.sheets.first?.contentView)
+        let name = try XCTUnwrap(nameField(in: sheet))
+        name.stringValue = "Council spending"
+        XCTAssertTrue(click("Create", in: sheet))
+        for _ in 0..<200 where workspace.board?.projects.count != 2 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(workspace.board?.projects.first(where: { $0.name == "Council spending" })?.column, .unsorted)
+        XCTAssertNil(workspace.selectedProject)
+        XCTAssertTrue(workspace.activeNote === note)
+        XCTAssertEqual(note.textView?.string, "Phone notes remain here")
+        XCTAssertEqual(note.textView?.selectedRange(), selection)
+        XCTAssertTrue(note.undoManager!.canUndo)
+        try await waitForNewProject(in: workspace.window!.contentView!)
+        XCTAssertTrue(click("New project…", in: workspace.window!.contentView!))
+        let duplicateSheet = try XCTUnwrap(workspace.window!.sheets.first?.contentView)
+        try XCTUnwrap(nameField(in: duplicateSheet)).stringValue = "Council spending"
+        XCTAssertTrue(click("Create", in: duplicateSheet))
+        func status(in view: NSView) -> Bool {
+            if let field = view as? NSTextField, field.stringValue.contains("already exists") { return true }
+            return view.subviews.contains { status(in: $0) }
+        }
+        for _ in 0..<200 where !status(in: workspace.window!.contentView!) { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(status(in: workspace.window!.contentView!))
+        XCTAssertEqual(workspace.board?.projects.count, 2)
+        try await waitForNewProject(in: workspace.window!.contentView!)
+        XCTAssertTrue(click("New project…", in: workspace.window!.contentView!))
+        let retrySheet = try XCTUnwrap(workspace.window!.sheets.first?.contentView)
+        XCTAssertEqual(try XCTUnwrap(nameField(in: retrySheet)).stringValue, "Council spending")
+        XCTAssertTrue(click("Cancel", in: retrySheet))
+        let protected = await note.protectDraft()
+        XCTAssertTrue(protected)
+    }
+
+}

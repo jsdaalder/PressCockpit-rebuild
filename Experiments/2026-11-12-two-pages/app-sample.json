@@ -1,0 +1,9 @@
+{
+  "pid": 50319,
+  "rss_bytes": 88129536,
+  "cpu_sample_seconds": 2.006941500119865,
+  "cpu_percent_one_core": 0.0,
+  "context": "Synthetic three-project app after capture, assignment, navigation, window zoom and dirty project note; one point sample, not a peak or launch benchmark.",
+  "original_unchanged_before_interruption": true,
+  "recovery_after_forced_interruption": "Modified buffer restored in shared Quick Notes page; Save As wrote recovered-interview.md; original retained saved bytes."
+}

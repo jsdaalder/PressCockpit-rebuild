@@ -1,0 +1,68 @@
+{
+  "finder_create_to_board_ms": [
+    187.977583,
+    272.539833,
+    186.669959,
+    196.880666,
+    185.788208
+  ],
+  "finder_median_ms": 187.977583,
+  "editor": [
+    {
+      "bytes": 16384,
+      "harness_rss_after_20_cycles_bytes": 175652864,
+      "harness_rss_before_bytes": 168198144,
+      "insert_and_layout_ms_median": 0.9432919323444366,
+      "paste_131072_bytes_and_layout_ms_median": 2.7598747983574867,
+      "scroll_to_end_and_layout_ms_median": 2.1318746730685234,
+      "warm_open_and_layout_ms_median": 9.804625064134598
+    },
+    {
+      "bytes": 1048576,
+      "harness_rss_after_20_cycles_bytes": 196689920,
+      "harness_rss_before_bytes": 176062464,
+      "insert_and_layout_ms_median": 1.0167916771024466,
+      "paste_131072_bytes_and_layout_ms_median": 2.8432500548660755,
+      "scroll_to_end_and_layout_ms_median": 2.2411667741835117,
+      "warm_open_and_layout_ms_median": 19.52658360823989
+    }
+  ],
+  "workspace": [
+    {
+      "harness_peak_rss_bytes": 238518272,
+      "project_folders": 100,
+      "scan_ms": [
+        5.447416566312313,
+        16.263791359961033,
+        16.696041449904442,
+        16.38212474063039,
+        16.486458480358124
+      ],
+      "scan_render_layout_ms": [
+        61.740333680063486,
+        62.490458600223064,
+        61.59337516874075,
+        61.78291700780392,
+        62.02662503346801
+      ]
+    },
+    {
+      "harness_peak_rss_bytes": 238518272,
+      "project_folders": 1000,
+      "scan_ms": [
+        51.6893332824111,
+        50.96391635015607,
+        50.59033306315541,
+        50.811249762773514,
+        50.37312535569072
+      ],
+      "scan_render_layout_ms": [
+        110.78112479299307,
+        108.02770825102925,
+        109.24787493422627,
+        109.01750018820167,
+        109.31579163298011
+      ]
+    }
+  ]
+}

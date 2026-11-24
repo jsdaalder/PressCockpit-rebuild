@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-14",
+  "version": "0.8",
+  "build": 9,
+  "bundle": "nl.presscockpit.filing-check",
+  "fixture": "/private/tmp/presscockpit-rebuild/filing-ui",
+  "ui_executable_sha256": "9ae073ac6aac9c5777d75e1b49eb66da7ac5e38fab420dbbd048f41e349ef087",
+  "checks": {
+    "same_document_moves_to_project_docs": true,
+    "filed_row_and_original_path_shown": true,
+    "later_edit_and_native_save_reach_project_file": true,
+    "fresh_capture_retains_recent_reference": true,
+    "relaunch_keeps_blank_default_and_recent_reference": true,
+    "reopened_recent_note_has_latest_text": true,
+    "no_markdown_body_remains_in_test_drafts": true,
+    "exact_project_note_bytes": true,
+    "one_completed_v2_reference": true
+  },
+  "unexpected_relaunch": {
+    "description": "The app-control tool reopened the isolated app without its temporary-folder arguments during the quit check. It displayed the default Drafts collection. No existing note was assigned or moved. The instance was closed, then explicitly relaunched against the synthetic fixture for the successful restart check. An empty draft displayed during that unexpected relaunch was left intact.",
+    "preserved_draft_path": "$HOME/Library/Application Support/PressCockpit Rebuild/Drafts/Draft 2026-11-14 14.12.37 042E4342-161C-4CF9-9EA8-4104B86618F5.md",
+    "preserved_draft_exists": true,
+    "preserved_draft_bytes": 0
+  },
+  "user_app_forced_restart": false,
+  "notes": "Native UI checks preceded final wording, reference symlink/revalidation and repeat-Assign-with-pending-filename corrections. The six final filing checks pass after these changes.",
+  "delivered_executable_sha256": "df09c796b408b243ddc242093cf957d7dbde5ac0f83f56a68dd2340d5571194a",
+  "release_packaged_without_launching_user_app": true,
+  "isolated_test_exit_verified": true
+}

@@ -1,0 +1,61 @@
+[0/1] Planning build
+Building for production...
+[0/5] Write sources
+[2/5] Write swift-version--58304C5D6DBC2206.txt
+[4/6] Compiling PressCockpitEditor MarkdownDocument.swift
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Sources/PressCockpitEditor/MarkdownDocument.swift:55:15: warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 53 |     override nonisolated init() {
+ 54 |         // AppKit creates concurrently readable documents off-main despite the SDK's init annotation.
+ 55 |         super.init()
+    |               `- warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 56 |     }
+ 57 | 
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSDocument.h:98:1: note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 96 | You can override this method to perform initialization that must be done both when creating new empty documents and when opening existing documents. Your override must invoke super to initialize private NSDocument instance variables. It must never return nil. If an error can occur during object initialization, check for the error in an override of -initWithType:error:, -initWithContentsOfURL:ofType:error:, or -initForURL:withContentsOfURL:ofType:error:, because those methods can return NSErrors.
+ 97 | */
+ 98 | - (instancetype)init NS_DESIGNATED_INITIALIZER;
+    | `- note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 99 | 
+100 | #pragma mark *** Creation ***
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[4/8] Write Objects.LinkFileList
+[5/8] Linking PressCockpitEditor
+[7/9] Compiling PressCockpitEditorTests DraftTests.swift
+[8/10] Compiling PressCockpitEditorPackageTests runner.swift
+[8/10] Write Objects.LinkFileList
+[9/10] Linking PressCockpitEditorPackageTests
+Build complete! (11.67s)
+Test Suite 'Selected tests' started at 2026-11-14 14:27:28.066.
+Test Suite 'PressCockpitEditorPackageTests.xctest' started at 2026-11-14 14:27:28.074.
+Test Suite 'FilingTests' started at 2026-11-14 14:27:28.074.
+Test Case '-[PressCockpitEditorTests.FilingTests testDeniedMoveLeavesOriginalAndUndoThenRetryFilesOnce]' started.
+2026-11-14 14:27:28.655 xctest[24743:66989032] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-43CFE091-1A94-4DE8-9DD3-A7AF84C6F940/Projects/2026/Example/docs/Permission test.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-14 14:27:28.675 xctest[24743:66989032] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-43CFE091-1A94-4DE8-9DD3-A7AF84C6F940/Projects/2026/Example/docs/Permission test.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testDeniedMoveLeavesOriginalAndUndoThenRetryFilesOnce]' passed (0.634 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testFiledNoteStaysSingleEditableAndRecentAcrossRestart]' started.
+2026-11-14 14:27:28.849 xctest[24743:66989033] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-D1090EF4-B93C-4E03-940B-BB85F41182E5/Projects/2026/Example/docs/One filed note.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+2026-11-14 14:27:29.010 xctest[24743:66989033] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-D1090EF4-B93C-4E03-940B-BB85F41182E5/Projects/2026/Example/docs/Renamed filed note.md because: Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"
+Test Case '-[PressCockpitEditorTests.FilingTests testFiledNoteStaysSingleEditableAndRecentAcrossRestart]' passed (0.694 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testMalformedReferenceMetadataStopsMoveWithoutRewritingIt]' started.
+Test Case '-[PressCockpitEditorTests.FilingTests testMalformedReferenceMetadataStopsMoveWithoutRewritingIt]' passed (0.167 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testMissingOrLinkedProjectDoesNotHydrateAnotherFileFromReference]' started.
+2026-11-14 14:27:29.576 xctest[24743:66989053] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-8DD07EDB-89DC-4F37-A673-48658AF2B4C0/Projects/2026/Example/docs/Source.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testMissingOrLinkedProjectDoesNotHydrateAnotherFileFromReference]' passed (0.011 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testPreparedReferenceRecoversInterruptedMoveAndRejectsFalseCollision]' started.
+2026-11-14 14:27:29.588 xctest[24743:66989032] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-9B0E9913-DEB5-4B5D-AC59-AF5396A495AB/Projects/2026/Example/docs/Source.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testPreparedReferenceRecoversInterruptedMoveAndRejectsFalseCollision]' passed (0.012 seconds).
+Test Case '-[PressCockpitEditorTests.FilingTests testTypingDuringFilingRetainsNewerTextAndSavesOnlyToProjectPath]' started.
+2026-11-14 14:27:29.781 xctest[24743:66989033] NSFileSandboxingRequestRelatedItemExtension: Failed to issue extension for $TMPDIR/presscockpit-filing-C1CC258D-11EC-4796-B0FA-E9C341F22337/Projects/2026/Example/docs/Typing.md because: Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"
+Test Case '-[PressCockpitEditorTests.FilingTests testTypingDuringFilingRetainsNewerTextAndSavesOnlyToProjectPath]' passed (0.214 seconds).
+Test Suite 'FilingTests' passed at 2026-11-14 14:27:29.807.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.732 (1.733) seconds
+Test Suite 'PressCockpitEditorPackageTests.xctest' passed at 2026-11-14 14:27:29.807.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.732 (1.733) seconds
+Test Suite 'Selected tests' passed at 2026-11-14 14:27:29.807.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.732 (1.741) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

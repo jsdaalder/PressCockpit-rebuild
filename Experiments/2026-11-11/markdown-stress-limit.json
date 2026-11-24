@@ -1,0 +1,7 @@
+{
+  "status": "stopped",
+  "reason": "Did not complete the two-size, twenty-cycle-per-size stress run within the five-minute experiment budget. No per-operation candidate results were emitted.",
+  "last_process_sample": "05:57   5:44.95  97.9 733312 /Applications/Xcode.app/Contents/Developer/usr/bin/xctest",
+  "pid": 25742,
+  "scope": "Temporary comparison test process; synthetic notes only. Native launch and edit benchmarks completed."
+}

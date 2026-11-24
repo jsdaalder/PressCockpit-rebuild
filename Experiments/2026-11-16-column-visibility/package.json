@@ -1,0 +1,8 @@
+{
+  "version": "0.11",
+  "build": "14",
+  "app": "/private/tmp/presscockpit-rebuild/PressCockpit Editor.app",
+  "executable_sha256": "cd8fd249f2b8ecbcddc40e19dce9aa55ac634ff09791d57d25d45cff3aa8fde8",
+  "launched": false,
+  "user_project_files_changed": false
+}

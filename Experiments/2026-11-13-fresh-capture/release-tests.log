@@ -1,0 +1,144 @@
+[0/1] Planning build
+Building for production...
+[0/3] Write swift-version--58304C5D6DBC2206.txt
+Build complete! (0.17s)
+Test Suite 'All tests' started at 2026-11-13 14:46:01.142.
+Test Suite 'PressCockpitEditorPackageTests.xctest' started at 2026-11-13 14:46:01.148.
+Test Suite 'DraftTests' started at 2026-11-13 14:46:01.148.
+Test Case '-[PressCockpitEditorTests.DraftTests testContinuousTypingStillProtectsDraftBeforeTypingStops]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testContinuousTypingStillProtectsDraftBeforeTypingStops]' passed (1.538 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testDraftAssignmentIsRecordedAndSurvivesAutomaticReplacement]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testDraftAssignmentIsRecordedAndSurvivesAutomaticReplacement]' passed (0.275 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testEditsDuringPendingDraftSaveAreSerializedAndRetained]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testEditsDuringPendingDraftSaveAreSerializedAndRetained]' passed (0.252 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFailedDraftWriteRetainsTextAndSwitchCanCancelThenRetry]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testFailedDraftWriteRetainsTextAndSwitchCanCancelThenRetry]' passed (0.821 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFirstLaunchIsImmediatelyEditableWithoutFoldersAndAutosaveKeepsUndo]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testFirstLaunchIsImmediatelyEditableWithoutFoldersAndAutosaveKeepsUndo]' passed (0.652 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testNativeRecoverySnapshotDoesNotTurnDraftIntoExplicitSaveFile]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testNativeRecoverySnapshotDoesNotTurnDraftIntoExplicitSaveFile]' passed (0.150 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testNewNoteAndCloseFlushDraftsButStartupBeginsFresh]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testNewNoteAndCloseFlushDraftsButStartupBeginsFresh]' passed (0.212 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testQuickNotesSidebarStartsFreshAndProtectsPreviousTextWithoutBlankFiles]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testQuickNotesSidebarStartsFreshAndProtectsPreviousTextWithoutBlankFiles]' passed (0.116 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testSaveAsFilesSeparatelyAndExternalEditsStillNeedExplicitSave]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testSaveAsFilesSeparatelyAndExternalEditsStillNeedExplicitSave]' passed (0.854 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testStartupListsPreviousDraftsWithoutOpeningThemAndRetainsImmediateTyping]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testStartupListsPreviousDraftsWithoutOpeningThemAndRetainsImmediateTyping]' passed (0.123 seconds).
+Test Suite 'DraftTests' passed at 2026-11-13 14:46:06.143.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 4.993 (4.995) seconds
+Test Suite 'EditorPerformanceTests' started at 2026-11-13 14:46:06.143.
+Test Case '-[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence]' started.
+Test Case '-[PressCockpitEditorTests.EditorPerformanceTests testReleaseEditorEvidence]' passed (2.790 seconds).
+Test Suite 'EditorPerformanceTests' passed at 2026-11-13 14:46:08.933.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.790 (2.790) seconds
+Test Suite 'MarkdownDocumentTests' started at 2026-11-13 14:46:08.933.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testBackgroundConstructionAndRead]' passed (0.000 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testCloseDuringPendingSaveCanBeCancelled]' passed (0.735 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testDocumentsHaveIndependentTextAndUndo]' passed (0.065 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testEarlierSaveCannotClearNewerEdits]' passed (0.055 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testFailedDestinationRetainsDraftUndoAndCanRetryElsewhere]' passed (0.052 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testInvalidUTF8DoesNotReplaceLoadedText]' passed (0.043 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testNarrowAndWideWindowsKeepEditorInTheViewport]' passed (0.034 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testPermissionDenialLeavesOriginalAndDraftIntact]' passed (0.047 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRecoverySnapshotLeavesOriginalUntouched]' passed (0.050 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testRevertLoadsExternalTextAndClearsUndo]' passed (0.030 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSelectionUndoRedoAndSaveKeepTheirLifecycle]' passed (0.062 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testSourceRoundTripsThroughViewAndSave]' passed (0.282 seconds).
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' started.
+Test Case '-[PressCockpitEditorTests.MarkdownDocumentTests testTypedNewlineUsesExistingConvention]' passed (0.050 seconds).
+Test Suite 'MarkdownDocumentTests' passed at 2026-11-13 14:46:10.442.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.507 (1.509) seconds
+Test Suite 'ProjectCreationTests' started at 2026-11-13 14:46:10.442.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCollisionsPreserveFoldersFilesLinksAndCleanPreparedProject]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCollisionsPreserveFoldersFilesLinksAndCleanPreparedProject]' passed (0.024 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testConcurrentCreationPublishesOnlyOneCompleteProject]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testConcurrentCreationPublishesOnlyOneCompleteProject]' passed (0.006 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCreatesCompleteProjectAndReadableWordFileInSelectedYear]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testCreatesCompleteProjectAndReadableWordFileInSelectedYear]' passed (0.008 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testInvalidNamesCannotCreateHiddenOrEscapingProjects]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testInvalidNamesCannotCreateHiddenOrEscapingProjects]' passed (0.001 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testPermissionFailureCanRetryAndChangedOrLinkedYearCannotBeWritten]' started.
+Test Case '-[PressCockpitEditorTests.ProjectCreationTests testPermissionFailureCanRetryAndChangedOrLinkedYearCannotBeWritten]' passed (0.005 seconds).
+Test Suite 'ProjectCreationTests' passed at 2026-11-13 14:46:10.487.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.045 (0.045) seconds
+Test Suite 'ProjectDragTests' started at 2026-11-13 14:46:10.487.
+Test Case '-[PressCockpitEditorTests.ProjectDragTests testLocalRowDragPersistsColumnAndRejectsExternalOrStaleSources]' started.
+Test Case '-[PressCockpitEditorTests.ProjectDragTests testLocalRowDragPersistsColumnAndRejectsExternalOrStaleSources]' passed (0.120 seconds).
+Test Suite 'ProjectDragTests' passed at 2026-11-13 14:46:10.607.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.120 (0.120) seconds
+Test Suite 'ProjectFilesTests' started at 2026-11-13 14:46:10.607.
+Test Case '-[PressCockpitEditorTests.ProjectFilesTests testBrowseActualHierarchyWithoutReadingOrFollowingLinks]' started.
+Test Case '-[PressCockpitEditorTests.ProjectFilesTests testBrowseActualHierarchyWithoutReadingOrFollowingLinks]' passed (0.003 seconds).
+Test Suite 'ProjectFilesTests' passed at 2026-11-13 14:46:10.610.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'ProjectStoreTests' started at 2026-11-13 14:46:10.611.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testColumnsPersistAcrossRenameButNotReplacementOrYearMove]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testColumnsPersistAcrossRenameButNotReplacementOrYearMove]' passed (0.015 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyRejectsSymlinkAndFailedDestinationThenRetries]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyRejectsSymlinkAndFailedDestinationThenRetries]' passed (0.010 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyUsesSnapshotCreatesDocsAndDoesNotOverwriteCollisions]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testCopyUsesSnapshotCreatesDocsAndDoesNotOverwriteCollisions]' passed (0.010 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testDiscoveryIsShallowAndSkipsHiddenFilesAndLinks]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testDiscoveryIsShallowAndSkipsHiddenFilesAndLinks]' passed (0.002 seconds).
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testMalformedUnsupportedAndLinkedMetadataAreNeverOverwritten]' started.
+Test Case '-[PressCockpitEditorTests.ProjectStoreTests testMalformedUnsupportedAndLinkedMetadataAreNeverOverwritten]' passed (0.007 seconds).
+Test Suite 'ProjectStoreTests' passed at 2026-11-13 14:46:10.655.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.044 (0.045) seconds
+Test Suite 'QuickNotesStoreTests' started at 2026-11-13 14:46:10.655.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation]' passed (0.009 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testCreateDoesNotOverwriteAndDiscoveryIsShallowAndSorted]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testCreateDoesNotOverwriteAndDiscoveryIsShallowAndSorted]' passed (0.007 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testMalformedUnsupportedAndLinkedHistoryIsPreserved]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testMalformedUnsupportedAndLinkedHistoryIsPreserved]' passed (0.005 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testPermissionFailureRetryAndEmptyDraftCleanupGuards]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testPermissionFailureRetryAndEmptyDraftCleanupGuards]' passed (0.006 seconds).
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testSaveAsAndExternalFilesDoNotInheritAssignment]' started.
+Test Case '-[PressCockpitEditorTests.QuickNotesStoreTests testSaveAsAndExternalFilesDoNotInheritAssignment]' passed (0.004 seconds).
+Test Suite 'QuickNotesStoreTests' passed at 2026-11-13 14:46:10.686.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.030 (0.031) seconds
+Test Suite 'WorkspacePerformanceTests' started at 2026-11-13 14:46:10.686.
+Test Case '-[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence]' started.
+Test Case '-[PressCockpitEditorTests.WorkspacePerformanceTests testReleaseBoardEvidence]' passed (2.011 seconds).
+Test Suite 'WorkspacePerformanceTests' passed at 2026-11-13 14:46:12.697.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.011 (2.011) seconds
+Test Suite 'WorkspaceTests' started at 2026-11-13 14:46:12.697.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testActiveProjectFileIsSelectedUnderUnassignedWithoutImportingIt]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testActiveProjectFileIsSelectedUnderUnassignedWithoutImportingIt]' passed (0.127 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testBoardSelectionAndRefreshKeepTheSameEditorAndUndo]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testBoardSelectionAndRefreshKeepTheSameEditorAndUndo]' passed (0.219 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testClosedDocumentIsNotDisplayedWhenShellReopens]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testClosedDocumentIsNotDisplayedWhenShellReopens]' passed (0.105 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNarrowAndWideWindowsAndPageNavigationKeepTheEditor]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNarrowAndWideWindowsAndPageNavigationKeepTheEditor]' passed (0.095 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity]' passed (0.178 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNewProjectPromptCancelCreateAndRetryKeepQuickNoteState]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testNewProjectPromptCancelCreateAndRetryKeepQuickNoteState]' passed (2.398 seconds).
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow]' started.
+Test Case '-[PressCockpitEditorTests.WorkspaceTests testSwitchCancelRetainsDraftAndDiscardOpensNextInSameWindow]' passed (1.307 seconds).
+Test Suite 'WorkspaceTests' passed at 2026-11-13 14:46:17.127.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 4.429 (4.430) seconds
+Test Suite 'PressCockpitEditorPackageTests.xctest' passed at 2026-11-13 14:46:17.127.
+	 Executed 49 tests, with 0 failures (0 unexpected) in 15.973 (15.979) seconds
+Test Suite 'All tests' passed at 2026-11-13 14:46:17.127.
+	 Executed 49 tests, with 0 failures (0 unexpected) in 15.973 (15.986) seconds
+EDITOR_PERFORMANCE_JSON=[{"bytes":16384,"harness_rss_after_20_cycles_bytes":180060160,"harness_rss_before_bytes":168706048,"insert_and_layout_ms":[2.1474999375641346,1.24766631051898,1.3954583555459976,1.4263330958783627,1.4028334990143776,1.8099164590239525,1.1980836279690266,1.2233336456120014,1.212041825056076,1.5261666849255562,1.742000225931406,1.5048333443701267,1.498083584010601,1.1191666126251221,1.2890417128801346,1.1691250838339329,1.7491248436272144,1.2345830909907818,1.1516665108501911,1.0975836776196957,1.9352915696799755,1.139041967689991,1.0957084596157074,1.0686246678233147,1.0605417191982269,1.5650833956897259,1.17154186591506,1.3276250101625919,1.1889580637216568,1.0786666534841061,1.0430831462144852,1.6897502355277538,1.2354585342109203,1.1157919652760029,1.1112918145954609,1.1077080853283405,1.1757081374526024,1.5555834397673607,1.3113748282194138,1.0781665332615376,2.0692916586995125,1.3939579948782921,1.1170418001711369,1.1997083202004433,1.0117916390299797,1.0166666470468044,1.6662082634866238,1.1731251142919064,1.0903333313763142,1.089541707187891,1.0709166526794434,1.0509584099054337,1.4541246928274632,1.3028332032263279,1.1980831623077393,1.1322502978146076,1.0791667737066746,1.0855416767299175,1.3712500222027302,1.7782081849873066,1.4605000615119934,1.5898752026259899,1.2447498738765717,1.1013331823050976,1.081833615899086,1.0769166983664036,1.0988330468535423,1.6899998299777508,1.4966665767133236,1.1796252802014351,1.4421669766306877,1.0452917777001858,1.3989582657814026,1.1745835654437542,1.5030833892524242,1.1797919869422913,1.1128750629723072,1.120708417147398,1.3461248017847538,1.0955417528748512,1.9054170697927475,1.1467915028333664,1.0802499018609524,1.0542082600295544,1.0594166815280914,1.054791733622551,1.4405418187379837,1.5650414861738682,1.0659168474376202,1.0659168474376202,1.0424996726214886,1.042666845023632,1.1932086199522018,1.1162916198372841,1.0571246966719627,1.061249990016222,1.08766695484519,1.0855416767299175,1.059291884303093,1.0835002176463604],"paste_131072_bytes_and_layout_ms":[3.7645832635462284,3.366958349943161,3.2855002209544182,3.7322086282074451,3.4253746271133423],"scroll_to_end_and_layout_ms":[2.9946248978376389,2.7314163744449615,2.5625000707805157,2.9658335261046886,2.4621668271720409],"warm_open_and_layout_ms":[12.080333195626736,11.741583235561848,12.840291485190392,12.805416714400053,11.68537512421608]},{"bytes":1048576,"harness_rss_after_20_cycles_bytes":179355648,"harness_rss_before_bytes":180092928,"insert_and_layout_ms":[1.2635001912713051,1.2707500718533993,1.0971664451062679,1.4078752137720585,1.1602500453591347,1.1102915741503239,1.1313334107398987,1.1070002801716328,1.2099584564566612,1.513791736215353,1.2495000846683979,1.173708587884903,1.1579166166484356,1.114583108574152,1.1365413665771484,1.223874744027853,1.5607499517500401,1.1082501150667667,1.1013750918209553,1.0926248505711555,1.2819166295230389,1.2524165213108063,1.1352500878274441,1.1915829963982105,1.358875073492527,1.252458430826664,1.1728331446647644,1.1624167673289776,1.1431248858571053,1.4915834181010723,1.2172083370387554,1.4229165390133858,1.1406666599214077,1.1189584620296955,1.097874715924263,1.1458331719040871,1.1890833266079426,1.1183749884366989,1.3748751953244209,1.1631250381469727,1.5795417129993439,1.254416536539793,1.1267499066889286,1.1071246117353439,1.0983753018081188,1.2770416215062141,1.1022919788956642,1.0801251046359539,1.0976251214742661,1.0941247455775738,1.0877498425543308,1.0906253010034561,1.0922914370894432,1.1204998008906841,1.1014584451913834,1.1087497696280479,1.1293333955109119,1.1298749595880508,1.1228332296013832,1.1012502945959568,1.2400834821164608,1.1286665685474873,1.092124730348587,1.0875002481043339,1.0811667889356613,1.0824166238307953,1.0942500084638596,1.0976665653288364,1.0957079939544201,1.1173752136528492,1.1154999956488609,1.1401670053601265,1.3084998354315758,1.0587917640805244,1.0616667568683624,1.0769586078822613,1.095999963581562,1.0970002040266991,1.0859998874366283,1.0731667280197144,1.2482502497732639,1.1816667392849922,1.1068335734307766,1.0965000838041306,1.0956665500998497,1.0948330163955688,1.0970830917358398,1.2606247328221798,1.0625836439430714,1.058374997228384,1.0694996453821659,1.0631666518747807,1.0912502184510231,1.0675000958144665,1.0890830308198929,1.0985415428876877,1.1078333482146263,1.0988330468535423,1.0964167304337025,1.0817083530128002],"paste_131072_bytes_and_layout_ms":[3.4406664781272411,3.4920834004878998,2.971375361084938,2.899333368986845,2.9405415989458561],"scroll_to_end_and_layout_ms":[2.6322081685066223,2.5278748944401741,2.3436667397618294,2.2530835121870041,2.2579170763492584],"warm_open_and_layout_ms":[20.187291316688061,19.947166554629803,20.433958619832993,18.200458493083715,18.340874928981066]}]
+WORKSPACE_PERFORMANCE_JSON=[{"harness_peak_rss_bytes":209108992,"project_folders":100,"scan_ms":[7.0881247520446777,22.571041714400053,19.696125295013189,23.749999701976776,21.808125078678131],"scan_render_layout_ms":[89.021708350628614,83.970458246767521,84.803666919469833,87.039666716009378,86.212916765362024]},{"harness_peak_rss_bytes":209108992,"project_folders":1000,"scan_ms":[62.150833662599325,54.663625080138445,58.80258372053504,62.070916872471571,57.21695814281702],"scan_render_layout_ms":[123.64754173904657,115.35037495195866,135.26533357799053,138.79504194483161,132.59887509047985]}]
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

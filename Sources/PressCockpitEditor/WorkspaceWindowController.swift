@@ -1,0 +1,1906 @@
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+private final class CloseDecision: NSObject {
+    let completion: (Bool) -> Void
+    init(_ completion: @escaping (Bool) -> Void) { self.completion = completion }
+    @objc func document(_ document: NSDocument, shouldClose: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        completion(shouldClose)
+    }
+}
+
+@MainActor
+final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    enum Page { case notes, projects }
+    private static let projectDrag = NSPasteboard.PasteboardType("nl.presscockpit.project")
+    let draftsRoot: URL
+    private let previousDraftsRoot: URL?
+    private let store = ProjectStore()
+    private let notesStore = QuickNotesStore()
+    private let preferences: UserDefaults
+    private var hiddenColumns: Set<ProjectColumn>
+    private(set) var page: Page = .notes
+    private(set) var board: ProjectBoard?
+    private(set) var selectedProject: ProjectFolder?
+    private(set) var noteURLs: [URL] = []
+    private(set) var quickNotes: [QuickNote] = []
+    private(set) var notesRoot: URL?
+    private var sourceProject: ProjectFolder?
+    private var activeQuickEntry: QuickNote?
+    private var savingQuickEntry: QuickNote?
+    private var root: URL?
+    private var year = Calendar.current.component(.year, from: Date())
+    private var currentDirectory: URL?
+    private var files: [ProjectFile] = []
+    private var historyIssue: String?
+    private var loadTask: Task<Void, Never>?
+    private var notesTask: Task<Void, Never>?
+    private var filesTask: Task<Void, Never>?
+    private var loadGeneration = 0
+    private let folderObserver = ProjectFolderObserver()
+    private var observationGeneration = 0
+    private var observationIssue: String?
+    private var isObservingProjects = false
+    private var notesGeneration = 0
+    private var filesGeneration = 0
+    private var closeDecision: CloseDecision?
+    private var isOpening = false
+    private var isSwitchingDocument = false
+    private weak var newCapture: MarkdownDocument?
+    private var isUntouchedCapture: Bool {
+        guard let note = activeNote else { return false }
+        return note === newCapture && !note.hasTextEdits && !note.isDocumentEdited
+    }
+    private var pendingFilename: String?
+    private var isCopying = false
+    private var isCreatingProject = false
+    private var isOrganising = false
+    private var offerOrganisation = false
+    private var organisationIssue: String?
+    private var pendingProjectName = ""
+    private var isRendering = false
+    private let message = NSTextField(wrappingLabelWithString: "")
+    private let notesPage = NSView(), projectsPage = NSView()
+    private let notesNav = WorkspaceNavigationButton(title: "Quick Notes", target: nil, action: nil)
+    private let projectsNav = WorkspaceNavigationButton(title: "Projects", target: nil, action: nil)
+    private let backButton = NSButton(), forwardButton = NSButton()
+    private let breadcrumb = NSTextField(labelWithString: "Quick Notes")
+    private let pathControl = NSPathControl()
+    private let changeLocationButton = NSButton(title: "Change location…", target: nil, action: nil)
+    private let projectsHeading = NSTextField(labelWithString: "Projects")
+    private let projectsSubtitle = NSTextField(labelWithString: "Choose a Projects folder to get started")
+    private let boardActions = NSStackView()
+    private struct ProjectLocation: Equatable {
+        let root: URL
+        let year: Int
+        let yearID: String
+        let project: ProjectFolder?
+        let directory: URL?
+    }
+    private struct WorkspaceVisit {
+        let page: Page
+        let noteURL: URL?
+        let noteIdentity: String?
+        let isFreshCapture: Bool
+        let projectHistoryIndex: Int?
+    }
+    private var projectHistory: [ProjectLocation] = []
+    private var projectHistoryIndex = -1
+    private var isNavigatingProjects = false
+    private var workspaceHistory: [WorkspaceVisit] = []
+    private var workspaceHistoryIndex = -1
+    private var isNavigatingWorkspace = false
+    private var activeNoteIdentity: String?
+    private var locationGeneration = 0
+    var canGoBack: Bool { workspaceHistoryIndex > 0 && !isNavigatingWorkspace && !isNavigatingProjects }
+    var canGoForward: Bool {
+        workspaceHistoryIndex + 1 < workspaceHistory.count && !isNavigatingWorkspace && !isNavigatingProjects
+    }
+    var displayedPath: URL? { pathControl.url }
+    private let newButton = NSButton(title: "New note", target: nil, action: nil)
+    private let notesOptionsButton = NSButton(title: "More ▾", target: nil, action: nil)
+    private let notesRootLabel = NSTextField(
+        labelWithString: "Type now. Notes auto-save to unassigned_notes; existing files keep explicit Save.")
+    private let filter = NSSegmentedControl(
+        labels: ["Recent", "Unassigned"], trackingMode: .selectOne, target: nil, action: nil)
+    private let notesTable = NSTableView()
+    private let noteLabel = NSTextField(labelWithString: "Open a Markdown note to start writing")
+    private let copyButton = NSButton(title: "Assign to project…", target: nil, action: nil)
+    private let fileActionsButton = NSButton(title: "More ▾", target: nil, action: nil)
+    private let returnButton = NSButton(title: "Back to project folder", target: nil, action: nil)
+    private let filenameField = NSTextField()
+    private let renameButton = NSButton(title: "Rename", target: nil, action: nil)
+    private let editorContainer = NSView()
+    private let yearPicker = NSPopUpButton()
+    private let columnsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let newProjectButton = NSButton(title: "New project…", target: nil, action: nil)
+    private let organiseButton = NSButton(title: "Organise folders…", target: nil, action: nil)
+    private let boardColumns = NSStackView(), boardScroll = KanbanScrollView()
+    private var columnWidths: [NSLayoutConstraint] = []
+    private let columnPicker = NSPopUpButton()
+    private let finderButton = NSButton(title: "Open in Finder", target: nil, action: nil)
+    private let projectContext = NSStackView(), folderToolbar = NSStackView()
+    private let folderLabel = NSTextField(labelWithString: "")
+    private let upButton = NSButton(title: "Up", target: nil, action: nil)
+    private let filesTable = NSTableView(), filesScroll = NSScrollView()
+    private var projectTables: [NSTableView: [ProjectFolder]] = [:]
+    var activeNote: MarkdownDocument? { document as? MarkdownDocument }
+
+    init(draftsRoot requestedDraftsRoot: URL? = nil,
+         preferences: UserDefaults = .standard) {
+        let fileManager = FileManager.default
+        let cloudStorage = fileManager.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/CloudStorage", isDirectory: true)
+        let mounts = (try? fileManager.contentsOfDirectory(
+            at: cloudStorage, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        let driveMounts = mounts
+            .filter { $0.lastPathComponent.hasPrefix("GoogleDrive-") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let preferredMount = preferences.string(forKey: "projectsRoot").flatMap { projectPath in
+            driveMounts.first { projectPath.hasPrefix($0.path + "/") }
+        }
+        let driveMount = preferredMount ?? driveMounts.first(where: {
+            fileManager.fileExists(atPath: $0.appendingPathComponent("My Drive/coding_projects/Projects/2026").path)
+        }) ?? driveMounts.first ?? cloudStorage.appendingPathComponent("GoogleDrive", isDirectory: true)
+        let driveNotes = driveMount.appendingPathComponent(
+            "My Drive/coding_projects/Projects/2026/unassigned_notes", isDirectory: true)
+        self.draftsRoot = (requestedDraftsRoot ?? driveNotes).standardizedFileURL
+        self.previousDraftsRoot = requestedDraftsRoot == nil
+            ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/PressCockpit Rebuild/Drafts").standardizedFileURL
+            : nil
+        self.preferences = preferences
+        hiddenColumns = Set((preferences.stringArray(forKey: "hiddenProjectColumns") ?? []).compactMap { ProjectColumn(folderName: $0) })
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1380, height: 860),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "PressCockpit"
+        window.minSize = NSSize(width: 1080, height: 640)
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.center()
+        window.setFrameAutosaveName("PressCockpitTwoPages")
+        super.init(window: window)
+        buildInterface()
+        NotificationCenter.default.addObserver(self, selector: #selector(workspaceClosed),
+            name: NSWindow.willCloseNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(reconcileFinder),
+            name: NSApplication.didBecomeActiveNotification, object: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func windowTitle(forDocumentDisplayName name: String) -> String {
+        if isUntouchedCapture { return "PressCockpit — New note" }
+        return activeNote?.isQuickDraft == true ? "PressCockpit — Quick draft" : "PressCockpit — \(name)"
+    }
+    private func button(_ title: String, _ action: Selector) -> NSButton {
+        let control = NSButton(title: title, target: self, action: action)
+        control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        return control
+    }
+    private func stack(_ views: [NSView], vertical: Bool = false) -> NSStackView {
+        let result = NSStackView(views: views)
+        result.orientation = vertical ? .vertical : .horizontal
+        result.alignment = vertical ? .leading : .centerY
+        result.spacing = 10
+        result.distribution = .fill
+        return result
+    }
+    private func fillWidths(_ stack: NSStackView) {
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+    }
+    private func pin(_ view: NSView, in parent: NSView, inset: CGFloat = 0) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        parent.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset),
+            view.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -inset),
+            view.topAnchor.constraint(equalTo: parent.topAnchor, constant: inset),
+            view.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -inset),
+        ])
+    }
+    private func configure(_ table: NSTableView, label: String, rowHeight: CGFloat) {
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier(label)))
+        table.headerView = nil
+        table.rowHeight = rowHeight
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel(label)
+    }
+    private func scroll(_ table: NSTableView) -> NSScrollView {
+        let view = NSScrollView()
+        view.documentView = table
+        view.hasVerticalScroller = true
+        view.autohidesScrollers = true
+        return view
+    }
+    private func buildInterface() {
+        notesNav.setButtonType(.pushOnPushOff)
+        projectsNav.setButtonType(.pushOnPushOff)
+        notesNav.target = self
+        notesNav.action = #selector(notesClicked)
+        projectsNav.target = self
+        projectsNav.action = #selector(projectsClicked)
+        for (control, symbol) in [(notesNav, "square.and.pencil"), (projectsNav, "rectangle.split.3x1")] {
+            control.isBordered = false
+            control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            control.imagePosition = .imageLeading
+            control.alignment = .left
+            control.font = .systemFont(ofSize: 13, weight: .medium)
+            control.contentTintColor = .labelColor
+            control.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        }
+        let brand = NSTextField(labelWithString: "PRESSCOCKPIT")
+        brand.font = .systemFont(ofSize: 15, weight: .heavy)
+        let accent = WorkspaceSurface(WorkspaceAppearance.orange)
+        accent.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        accent.heightAnchor.constraint(equalToConstant: 3).isActive = true
+        let nav = stack([brand, accent, notesNav, projectsNav], vertical: true)
+        nav.setCustomSpacing(26, after: accent)
+        nav.spacing = 8
+        for control in [notesNav, projectsNav] { control.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true }
+        let navContainer = WorkspaceSurface(WorkspaceAppearance.paper)
+        nav.translatesAutoresizingMaskIntoConstraints = false
+        navContainer.addSubview(nav)
+        NSLayoutConstraint.activate([
+            nav.topAnchor.constraint(equalTo: navContainer.topAnchor, constant: 28),
+            nav.leadingAnchor.constraint(equalTo: navContainer.leadingAnchor, constant: 14),
+            nav.trailingAnchor.constraint(equalTo: navContainer.trailingAnchor, constant: -14),
+        ])
+        navContainer.widthAnchor.constraint(equalToConstant: 164).isActive = true
+        let pages = NSView()
+        pin(notesPage, in: pages)
+        pin(projectsPage, in: pages)
+        for (control, symbol, label, action) in [
+            (backButton, "chevron.left", "Back", #selector(goBack)),
+            (forwardButton, "chevron.right", "Forward", #selector(goForward)),
+        ] {
+            control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            control.title = ""
+            control.isBordered = false
+            control.target = self; control.action = action
+            control.setAccessibilityLabel(label)
+            control.toolTip = label + " through recently visited pages, notes, and folders"
+            control.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        }
+        breadcrumb.font = .systemFont(ofSize: 12)
+        breadcrumb.textColor = .secondaryLabelColor
+        breadcrumb.lineBreakMode = .byTruncatingMiddle
+        breadcrumb.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let header = stack([backButton, forwardButton, breadcrumb, NSView()])
+        header.spacing = 6
+        let headerContainer = NSView()
+        pin(header, in: headerContainer, inset: 14)
+        pathControl.pathStyle = .standard
+        pathControl.isEditable = false
+        pathControl.placeholderString = "Choose a Projects folder"
+        pathControl.target = self; pathControl.action = #selector(pathClicked)
+        pathControl.setAccessibilityLabel("Current folder path")
+        pathControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        changeLocationButton.target = self; changeLocationButton.action = #selector(chooseRoot)
+        changeLocationButton.controlSize = .small
+        let footer = stack([pathControl, changeLocationButton])
+        let footerContainer = WorkspaceSurface(WorkspaceAppearance.paper)
+        pin(footer, in: footerContainer, inset: 9)
+        pathControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let pageContainer = NSView()
+        pin(pages, in: pageContainer, inset: 22)
+        pageContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 350).isActive = true
+        message.font = .systemFont(ofSize: 12)
+        message.textColor = .secondaryLabelColor
+        message.setAccessibilityLabel("Workspace status")
+        let statusContainer = NSView()
+        pin(message, in: statusContainer, inset: 8)
+        let right = stack([headerContainer, pageContainer, statusContainer, footerContainer], vertical: true)
+        right.spacing = 0
+        fillWidths(right)
+        let content = stack([navContainer, right])
+        content.spacing = 0
+        right.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -164).isActive = true
+        right.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        right.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        navContainer.heightAnchor.constraint(equalTo: content.heightAnchor).isActive = true
+        right.heightAnchor.constraint(equalTo: content.heightAnchor).isActive = true
+        pin(content, in: window!.contentView!)
+
+        newButton.target = self
+        newButton.action = #selector(newNote)
+        newButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        notesOptionsButton.target = self
+        notesOptionsButton.action = #selector(showNotesOptions(_:))
+        notesRootLabel.font = .systemFont(ofSize: 12)
+        notesRootLabel.lineBreakMode = .byTruncatingMiddle
+        notesRootLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        notesRootLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let notesToolbar = stack([
+            newButton, button("Add document…", #selector(addUnassignedDocument)), notesRootLabel,
+            notesOptionsButton,
+        ])
+        filter.selectedSegment = 0
+        filter.target = self
+        filter.action = #selector(filterChanged)
+        filter.setAccessibilityLabel("Quick Notes list filter")
+        configure(notesTable, label: "Quick Notes and open file", rowHeight: 58)
+        let sidebar = stack([filter, scroll(notesTable)], vertical: true)
+        fillWidths(sidebar)
+        sidebar.widthAnchor.constraint(equalToConstant: 235).isActive = true
+        copyButton.target = self
+        copyButton.action = #selector(copyCurrentNote)
+        returnButton.target = self
+        returnButton.action = #selector(returnToProject)
+        noteLabel.font = .systemFont(ofSize: 12)
+        noteLabel.lineBreakMode = .byTruncatingMiddle
+        noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        noteLabel.setAccessibilityLabel("Open note path")
+        fileActionsButton.target = self
+        fileActionsButton.action = #selector(showFileActions(_:))
+        fileActionsButton.toolTip = "Open this note in Finder or the macOS default Markdown editor."
+        filenameField.placeholderString = "Filename from first line when assigning"
+        filenameField.setAccessibilityLabel("Note filename")
+        filenameField.identifier = NSUserInterfaceItemIdentifier("note-filename")
+        filenameField.delegate = self
+        filenameField.target = self
+        filenameField.action = #selector(renameCurrentNote)
+        renameButton.target = self
+        renameButton.action = #selector(renameCurrentNote)
+        let filenameRow = stack([filenameField, renameButton])
+        filenameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let editorHeader = stack([copyButton, fileActionsButton, NSView()])
+        let writing = stack([editorHeader, filenameRow, noteLabel, returnButton, editorContainer], vertical: true)
+        editorContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        for view in [editorHeader, filenameRow, noteLabel, editorContainer] {
+            view.widthAnchor.constraint(equalTo: writing.widthAnchor).isActive = true
+        }
+        let split = stack([sidebar, writing])
+        sidebar.heightAnchor.constraint(equalTo: split.heightAnchor).isActive = true
+        writing.heightAnchor.constraint(equalTo: split.heightAnchor).isActive = true
+        let notesContent = stack([notesToolbar, split], vertical: true)
+        fillWidths(notesContent)
+        pin(notesContent, in: notesPage)
+
+        yearPicker.addItem(withTitle: String(year))
+        yearPicker.target = self
+        yearPicker.action = #selector(changeYear)
+        yearPicker.setAccessibilityLabel("Project year")
+        newProjectButton.target = self
+        newProjectButton.action = #selector(newProjectClicked)
+        newProjectButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        newProjectButton.bezelStyle = .rounded
+        newProjectButton.bezelColor = WorkspaceAppearance.orange
+        newProjectButton.contentTintColor = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
+        newProjectButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        newProjectButton.imagePosition = .imageLeading
+        organiseButton.target = self
+        organiseButton.action = #selector(showOrganisationPreview)
+        columnsMenu.identifier = NSUserInterfaceItemIdentifier("project-column-visibility")
+        columnsMenu.setAccessibilityLabel("Visible project columns")
+        columnsMenu.toolTip = "Show or hide kanban columns. Hidden columns keep their projects."
+        projectsHeading.font = .systemFont(ofSize: 28, weight: .bold)
+        projectsHeading.lineBreakMode = .byTruncatingMiddle
+        projectsHeading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        projectsSubtitle.font = .systemFont(ofSize: 12)
+        projectsSubtitle.textColor = .secondaryLabelColor
+        let heading = stack([projectsHeading, projectsSubtitle], vertical: true)
+        heading.spacing = 5
+        let refresh = button("", #selector(refreshClicked))
+        refresh.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh projects")
+        refresh.setAccessibilityLabel("Refresh projects")
+        refresh.toolTip = "Refresh projects"
+        for view in [yearPicker, organiseButton, columnsMenu, refresh, newProjectButton] { boardActions.addArrangedSubview(view) }
+        boardActions.spacing = 8
+        let toolbar = stack([heading, NSView(), boardActions])
+        boardColumns.orientation = .horizontal
+        boardColumns.alignment = .top
+        boardColumns.spacing = 10
+        boardColumns.translatesAutoresizingMaskIntoConstraints = false
+        boardScroll.documentView = boardColumns
+        boardScroll.hasHorizontalScroller = true
+        boardScroll.autohidesScrollers = true
+        boardScroll.drawsBackground = false
+        boardScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        boardScroll.onLayout = { [weak self] in self?.resizeBoardColumns() }
+        boardColumns.heightAnchor.constraint(equalTo: boardScroll.contentView.heightAnchor, constant: -2)
+            .isActive = true
+        columnPicker.addItems(withTitles: ProjectColumn.allCases.map(\.rawValue))
+        columnPicker.target = self
+        columnPicker.action = #selector(moveProject)
+        columnPicker.setAccessibilityLabel("Move project to column")
+        finderButton.target = self
+        finderButton.action = #selector(openProjectInFinder)
+        for view in [columnPicker, finderButton] { projectContext.addArrangedSubview(view) }
+        projectContext.spacing = 10
+        upButton.target = self
+        upButton.action = #selector(upFolder)
+        folderLabel.lineBreakMode = .byTruncatingMiddle
+        folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for view in [button("← Project overview", #selector(backToBoard)), upButton, folderLabel] {
+            folderToolbar.addArrangedSubview(view)
+        }
+        folderToolbar.spacing = 10
+        configure(filesTable, label: "Project folder contents", rowHeight: 32)
+        filesScroll.documentView = filesTable
+        filesScroll.hasVerticalScroller = true
+        filesScroll.autohidesScrollers = true
+        let projectsContent = stack(
+            [toolbar, boardScroll, projectContext, folderToolbar, filesScroll], vertical: true)
+        fillWidths(projectsContent)
+        pin(projectsContent, in: projectsPage)
+        updateContext()
+        renderBoard()
+        showPage(.notes)
+    }
+    func showPage(_ value: Page) {
+        let previousPage = page
+        let returningToProjects = value == .projects && page != .projects
+        page = value
+        notesPage.isHidden = value != .notes
+        projectsPage.isHidden = value != .projects
+        notesNav.state = value == .notes ? .on : .off
+        projectsNav.state = value == .projects ? .on : .off
+        if value == .notes {
+            selectActiveRow()
+            window?.makeFirstResponder(activeNote?.textView)
+        }
+        if returningToProjects { refreshBoard() }
+        updateNavigationChrome()
+        if previousPage != value && !isNavigatingWorkspace && !isSwitchingDocument { recordWorkspaceVisit() }
+    }
+    @objc private func notesClicked() {
+        if isOpening { showPage(page) }
+        else { newNote() }
+    }
+    @objc private func projectsClicked() { showPage(.projects) }
+    func present() {
+        if !isObservingProjects { observeProjects() }
+        if activeNote == nil {
+            for view in editorContainer.subviews { view.removeFromSuperview() }
+            window?.isRestorable = false
+            window?.title = "PressCockpit"
+            window?.representedURL = nil
+            activeQuickEntry = nil
+            sourceProject = nil
+            updateContext()
+            renderNotes()
+        }
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+    }
+    func useNotesRoot(_ url: URL, remember: Bool = true) {
+        notesRoot = url.standardizedFileURL
+        if remember { preferences.set(url.path, forKey: "notesRoot") }
+        notesRootLabel.stringValue = "Also showing: \(url.path)"
+        refreshNotes()
+    }
+    func restoreNotesRoot() {
+        if let path = preferences.string(forKey: "notesRoot") {
+            useNotesRoot(URL(fileURLWithPath: path))
+        }
+    }
+    @objc private func chooseNotesFolder() { pickNotesFolder { _ in } }
+    private func pickNotesFolder(_ completion: @escaping (Bool) -> Void) {
+        let panel = NSOpenPanel()
+        panel.title = "Include an existing notes folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .OK, let url = panel.url else {
+                completion(false)
+                return
+            }
+            self?.useNotesRoot(url)
+            completion(true)
+        }
+    }
+    private func emptyDraft() -> MarkdownDocument {
+        let note = MarkdownDocument()
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let name = "Draft " + formatter.string(from: Date()) + " " + UUID().uuidString + ".md"
+        note.configureDraft(at: draftsRoot.appendingPathComponent(name), parentMustExist: previousDraftsRoot != nil)
+        NSDocumentController.shared.addDocument(note)
+        newCapture = note
+        return note
+    }
+    private var quickDraftRoots: [URL] { [draftsRoot] + [previousDraftsRoot].compactMap { $0 } }
+    private func quickDraftRoot(for url: URL?) -> URL? {
+        guard let url else { return nil }
+        return quickDraftRoots.first { $0.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL }
+    }
+    private var selectedTrashURL: URL? {
+        guard noteURLs.indices.contains(notesTable.selectedRow) else { return nil }
+        let url = noteURLs[notesTable.selectedRow]
+        guard quickNotes.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.isFiled }),
+              quickDraftRoot(for: url) != nil || notesRoot?.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL else { return nil }
+        return url
+    }
+    func startCapture() {
+        guard activeNote == nil, !isOpening else { return }
+        attach(emptyDraft())
+        recordWorkspaceVisit()
+        refreshNotes()
+    }
+    @objc func newNote() {
+        createFreshCapture { _ in }
+    }
+    private func createFreshCapture(completion: @escaping (Bool) -> Void) {
+        guard !isOpening else { completion(false); return }
+        present()
+        isOpening = true
+        switchDocument(emptyDraft(), alreadyOpen: false, project: nil, identity: nil, completion: completion)
+    }
+    @objc private func filterChanged() { renderNotes(); updateNavigationChrome() }
+    @objc private func refreshNotesClicked() { refreshNotes() }
+    @objc private func showNotesOptions(_ sender: NSButton) {
+        let menu = NSMenu()
+        let trash = NSMenuItem(title: "Move selected note to Trash…", action: #selector(deleteSelectedNote), keyEquivalent: "")
+        trash.target = self
+        trash.isEnabled = selectedTrashURL != nil && !isOpening
+        menu.addItem(trash)
+        menu.addItem(.separator())
+        for (title, action) in [("Include folder…", #selector(chooseNotesFolder)), ("Refresh notes", #selector(refreshNotesClicked))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+    }
+    @objc private func showFileActions(_ sender: NSButton) {
+        let menu = NSMenu()
+        for (title, action) in [("Open in external editor", #selector(openExternalEditor)), ("Open in Finder", #selector(revealNote))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = fileActionsButton.isEnabled
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+    }
+    @objc private func addUnassignedDocument() {
+        let panel = NSOpenPanel()
+        panel.title = "Add an unassigned document"
+        panel.message = "A copy will be saved in unassigned_notes/unassigned_docs."
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .OK, let source = panel.url, let self else { return }
+            Task { [weak self, notesStore, draftsRoot] in
+                do {
+                    let destination = try await notesStore.importUnassignedDocument(source, into: draftsRoot)
+                    self?.message.stringValue = "Copied to \(destination.path)."
+                    NSWorkspace.shared.activateFileViewerSelecting([destination])
+                } catch {
+                    self?.message.stringValue = "Could not add document: \(error.localizedDescription). The original was retained."
+                }
+            }
+        }
+    }
+
+    @objc private func deleteSelectedNote() {
+        guard let url = selectedTrashURL, !isOpening else { return }
+        let alert = NSAlert()
+        alert.messageText = "Move note to Trash?"
+        alert.informativeText = "\(url.lastPathComponent) will be moved to macOS Trash. You can restore it from Trash."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let roots = quickDraftRoots + [notesRoot].compactMap { $0 }
+            let remove: () -> Void = { [weak self, notesStore, url] in
+                guard let self else { return }
+                Task { [weak self, notesStore, url, roots] in
+                    do {
+                        try await notesStore.moveToTrash(url, allowedRoots: roots)
+                        self?.message.stringValue = "Moved \(url.lastPathComponent) to Trash."
+                        self?.refreshNotes()
+                    } catch { self?.message.stringValue = "Could not move note to Trash: \(error.localizedDescription)" }
+                }
+            }
+            guard self.activeNote?.fileURL?.standardizedFileURL == url.standardizedFileURL,
+                  let note = self.activeNote else { remove(); return }
+            self.closeDecision = CloseDecision { [weak self] shouldClose in
+                guard let self else { return }
+                self.closeDecision = nil
+                guard shouldClose else { return }
+                self.attach(self.emptyDraft())
+                remove()
+            }
+            note.canClose(withDelegate: self.closeDecision!,
+                          shouldClose: #selector(CloseDecision.document(_:shouldClose:contextInfo:)), contextInfo: nil)
+        }
+    }
+    func refreshNotes() {
+        notesTask?.cancel()
+        notesGeneration += 1
+        let generation = notesGeneration
+        let draftRoots = quickDraftRoots
+        let roots = draftRoots + [notesRoot].compactMap { $0 }.filter {
+            !draftRoots.contains($0.standardizedFileURL)
+        }
+        let createDocsFolder = previousDraftsRoot != nil
+        notesTask = Task { [weak self, notesStore, draftRoots, draftsRoot, createDocsFolder] in
+            var notes: [QuickNote] = [], issues: [String] = []
+            if createDocsFolder {
+                do { _ = try await notesStore.prepareUnassignedDocsDirectory(in: draftsRoot) }
+                catch { issues.append("Could not prepare unassigned_docs: \(error.localizedDescription)") }
+            }
+            for root in roots {
+                do {
+                    let loaded = try await (draftRoots.contains(root.standardizedFileURL) ? notesStore.loadDrafts(root) : notesStore.load(root))
+                    notes.append(contentsOf: loaded.notes)
+                    if let issue = loaded.historyIssue { issues.append(issue) }
+                } catch { issues.append("Could not read \(root.path): \(error.localizedDescription)") }
+            }
+            guard !Task.isCancelled, let self, generation == notesGeneration else { return }
+            var unique: [URL: QuickNote] = [:]
+            for note in notes {
+                let key = note.url.standardizedFileURL
+                if unique[key]?.isFiled != true { unique[key] = note }
+            }
+            quickNotes = unique.values.sorted { $0.modified > $1.modified }
+            historyIssue = issues.isEmpty ? nil : issues.joined(separator: " · ")
+            if let issue = historyIssue {
+                message.stringValue = issue
+                filter.selectedSegment = 0
+            }
+            filter.setEnabled(historyIssue == nil, forSegment: 1)
+            activeQuickEntry = quickNotes.first {
+                $0.url.standardizedFileURL == activeNote?.fileURL?.standardizedFileURL
+            }
+            renderNotes()
+        }
+    }
+    private func renderNotes() {
+        isRendering = true
+        noteURLs = quickNotes.filter { filter.selectedSegment != 1 || $0.assignments.isEmpty }.map(\.url)
+        if let active = activeNote?.fileURL, !isUntouchedCapture,
+            !noteURLs.contains(where: { $0.standardizedFileURL == active.standardizedFileURL })
+        {
+            noteURLs.insert(active, at: 0)
+        }
+        notesTable.reloadData()
+        isRendering = false
+        selectActiveRow()
+    }
+    private func selectActiveRow() {
+        isRendering = true
+        defer { isRendering = false }
+        if let url = activeNote?.fileURL, !isUntouchedCapture,
+            let row = noteURLs.firstIndex(where: { $0.standardizedFileURL == url.standardizedFileURL })
+        {
+            notesTable.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            notesTable.scrollRowToVisible(row)
+        } else {
+            notesTable.deselectAll(nil)
+        }
+    }
+    func useProjectsRoot(_ url: URL, remember: Bool = true) {
+        locationGeneration += 1
+        offerOrganisation = remember
+        organisationIssue = nil
+        if url.lastPathComponent.count == 4, let selectedYear = Int(url.lastPathComponent),
+           (1000...9999).contains(selectedYear) {
+            root = url.deletingLastPathComponent().standardizedFileURL
+            year = selectedYear
+        } else {
+            root = url.standardizedFileURL
+        }
+        selectedProject = nil
+        currentDirectory = nil
+        if remember { preferences.set(url.path, forKey: "projectsRoot") }
+        updateNavigationChrome()
+        observeProjects()
+        refreshBoard()
+    }
+    private func observeProjects() {
+        observationGeneration += 1
+        let generation = observationGeneration
+        observationIssue = nil
+        guard let root else { return }
+        isObservingProjects = true
+        folderObserver.observe(root: root, year: year) { [weak self] issue in
+            guard let self, generation == observationGeneration else { return }
+            observationIssue = issue
+            refreshBoard(automatically: true)
+        }
+    }
+    @objc private func workspaceClosed() {
+        locationGeneration += 1
+        isObservingProjects = false
+        observationGeneration += 1
+        loadGeneration += 1
+        loadTask?.cancel()
+        loadTask = nil
+        folderObserver.stop()
+    }
+    @objc private func reconcileFinder() {
+        guard window?.isVisible == true else { return }
+        observeProjects()
+        refreshBoard()
+    }
+    func restoreProjectsRoot() {
+        if let path = preferences.string(forKey: "projectsRoot") {
+            useProjectsRoot(URL(fileURLWithPath: path))
+        }
+    }
+    @objc private func chooseRoot() {
+        pickProjectsFolder(startingAt: nil)
+    }
+    private func pickProjectsFolder(startingAt directory: URL?) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Projects or a year folder"
+        panel.message = "Select Projects to browse its years, or select a year folder to show the projects inside it."
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = directory ?? board?.yearURL ?? root
+        panel.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { [weak self] in
+                do { try await self?.changeProjectsLocation(url) }
+                catch { self?.message.stringValue = "Could not change location: \(error.localizedDescription)" }
+            }
+        }
+    }
+    // Validate off-main before replacing a working workspace or remembering its path.
+    func changeProjectsLocation(_ url: URL) async throws {
+        guard !isNavigatingProjects, !isOrganising, !isCreatingProject else { throw CocoaError(.userCancelled) }
+        locationGeneration += 1
+        let generation = locationGeneration
+        let selectedYear = url.lastPathComponent.count == 4 ? Int(url.lastPathComponent) : nil
+        let isYear = selectedYear.map { (1000...9999).contains($0) } ?? false
+        let candidateRoot = isYear ? url.deletingLastPathComponent() : url
+        _ = try await store.load(projectsRoot: candidateRoot, year: isYear ? selectedYear! : year)
+        guard generation == locationGeneration else { throw CancellationError() }
+        useProjectsRoot(url)
+    }
+    @objc private func newProjectClicked() {
+        guard let board, loadTask == nil, !isCreatingProject else { return }
+        let alert = NSAlert()
+        alert.messageText = "New project"
+        alert.informativeText = "Create in \(board.yearURL.lastPathComponent) with readme.md, a Word document, and a docs folder."
+        let name = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        name.placeholderString = "Project name"
+        name.stringValue = pendingProjectName
+        name.setAccessibilityLabel("Project name")
+        alert.accessoryView = name
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = name
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.createProject(named: name.stringValue, in: board) }
+        }
+    }
+    func createProject(named name: String, in target: ProjectBoard) {
+        guard !isCreatingProject else { return }
+        pendingProjectName = name
+        isCreatingProject = true
+        updateContext()
+        Task { [weak self, store] in
+            do {
+                let created = try await store.createProject(named: name, in: target)
+                guard let self else { return }
+                pendingProjectName = ""
+                message.stringValue = "Created \(created.name) in \(target.yearURL.lastPathComponent)."
+                if root?.standardizedFileURL.path == target.yearURL.deletingLastPathComponent().standardizedFileURL.path,
+                   String(year) == target.yearURL.lastPathComponent {
+                    selectedProject = nil
+                    currentDirectory = nil
+                    refreshBoard()
+                }
+            } catch { self?.message.stringValue = "Could not create project: \(error.localizedDescription)" }
+            self?.isCreatingProject = false
+            self?.updateContext()
+        }
+    }
+    @objc private func changeYear() {
+        guard !isNavigatingProjects else { yearPicker.selectItem(withTitle: String(year)); return }
+        guard let value = Int(yearPicker.titleOfSelectedItem ?? "") else { return }
+        year = value
+        offerOrganisation = true
+        organisationIssue = nil
+        selectedProject = nil
+        currentDirectory = nil
+        observeProjects()
+        refreshBoard()
+    }
+    @objc private func refreshClicked() {
+        observeProjects()
+        refreshBoard()
+    }
+    func refreshBoard(automatically: Bool = false) {
+        guard let root, !isNavigatingProjects else { return }
+        loadTask?.cancel()
+        loadGeneration += 1
+        let generation = loadGeneration
+        let year = year
+        if !automatically { message.stringValue = "Loading project folders…" }
+        newProjectButton.isEnabled = false
+        loadTask = Task { [weak self, store, notesStore, notesRoot] in
+            do {
+                let loaded = try await store.load(projectsRoot: root, year: year)
+                guard !Task.isCancelled, let self, generation == loadGeneration else { return }
+                var referenceIssue: String?
+                for notes in quickDraftRoots + [notesRoot].compactMap({ $0 }) {
+                    do { try await notesStore.reconcileProjects(in: notes, board: loaded) }
+                    catch { referenceIssue = "Recent references could not be updated: \(error.localizedDescription)" }
+                }
+                guard !Task.isCancelled, generation == loadGeneration else { return }
+                loadTask = nil
+                let changed = board?.projects != loaded.projects || board?.yearID != loaded.yearID || board?.years != loaded.years
+                board = loaded
+                yearPicker.removeAllItems()
+                yearPicker.addItems(withTitles: loaded.years.map(String.init))
+                yearPicker.selectItem(withTitle: String(year))
+                let previous = selectedProject
+                selectedProject = loaded.projects.first { $0.id == previous?.id }
+                if let previous, let selectedProject, let currentDirectory,
+                   previous.url != selectedProject.url {
+                    self.currentDirectory = relocated(currentDirectory, from: previous.url, to: selectedProject.url)
+                } else if selectedProject == nil { currentDirectory = nil }
+                if let previous = sourceProject,
+                   let updated = loaded.projects.first(where: { $0.id == previous.id }) {
+                    if previous.url != updated.url, let note = activeNote, let url = note.fileURL,
+                       let moved = relocated(url, from: previous.url, to: updated.url) {
+                        note.presentedItemDidMove(to: moved)
+                    }
+                    sourceProject = updated
+                }
+                if !automatically || changed || organisationIssue != nil || referenceIssue != nil || observationIssue != nil || loaded.metadataIssue != nil {
+                    message.stringValue =
+                        organisationIssue ?? referenceIssue ?? observationIssue ?? loaded.metadataIssue ?? ""
+                }
+                renderBoard()
+                updateContext()
+                loadFiles()
+                refreshNotes()
+                if offerOrganisation, page == .projects, window?.isVisible == true {
+                    if loaded.needsOrganisation { showOrganisationPreview() }
+                    else { offerOrganisation = false }
+                }
+            } catch is CancellationError {} catch {
+                guard let self, generation == loadGeneration else { return }
+                loadTask = nil
+                board = nil
+                selectedProject = nil
+                currentDirectory = nil
+                message.stringValue = "Could not load projects at \(root.appendingPathComponent(String(year)).path): \(error.localizedDescription)"
+                renderBoard()
+                updateContext()
+                loadFiles()
+                refreshNotes()
+            }
+        }
+    }
+    private func relocated(_ url: URL, from source: URL, to destination: URL) -> URL? {
+        let path = url.standardizedFileURL.path, prefix = source.standardizedFileURL.path + "/"
+        if url.standardizedFileURL == source.standardizedFileURL { return destination }
+        guard path.hasPrefix(prefix) else { return nil }
+        return destination.appendingPathComponent(String(path.dropFirst(prefix.count)))
+    }
+    @objc private func showOrganisationPreview() {
+        guard let board, board.needsOrganisation, let window, window.sheets.isEmpty,
+              !isOrganising, !isCopying, !isOpening, !isCreatingProject else { return }
+        offerOrganisation = false
+        let missing = ProjectColumn.allCases.filter { board.columnFolders[$0] == nil }.map(\.folderName)
+        let unsorted = board.columnFolders[.unsorted] ?? board.yearURL.appendingPathComponent("unsorted")
+        let alert = NSAlert()
+        alert.messageText = "Organise this year into kanban folders?"
+        alert.informativeText = "\(board.yearURL.path)\n\nCreate: \(missing.isEmpty ? "no missing folders" : missing.joined(separator: ", ")).\nMove \(board.looseProjects.count) project folders into \(unsorted.path). Their board status becomes Unsorted.\n\nAlready categorised projects, loose files and hidden items stay in place. Existing destinations are never merged or replaced."
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 180))
+        text.isEditable = false
+        text.isRichText = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        text.font = .systemFont(ofSize: 12)
+        text.string = board.looseProjects.isEmpty ? "No project folders need moving." : board.looseProjects.map {
+            "\($0.url.path) → \(unsorted.appendingPathComponent($0.name).path)"
+        }.joined(separator: "\n\n")
+        text.setAccessibilityLabel("Project folder moves to confirm")
+        let scroll = NSScrollView(frame: text.frame)
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Organise folders")
+        alert.addButton(withTitle: "Not now")
+        alert.buttons[0].keyEquivalent = ""
+        alert.buttons[1].keyEquivalent = "\r"
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.organiseProjects(in: board) }
+        }
+    }
+    func organiseProjects(in target: ProjectBoard) {
+        guard !isOrganising else { return }
+        isOrganising = true
+        organisationIssue = nil
+        updateContext()
+        Task { [weak self, store] in
+            do { try await store.organise(target) }
+            catch { self?.organisationIssue = error.localizedDescription }
+            guard let self else { return }
+            isOrganising = false
+            updateContext()
+            refreshBoard()
+        }
+    }
+    @objc private func toggleColumnVisibility(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let column = ProjectColumn(folderName: name) else { return }
+        if hiddenColumns.contains(column) { hiddenColumns.remove(column) }
+        else { hiddenColumns.insert(column) }
+        preferences.set(hiddenColumns.map(\.folderName).sorted(), forKey: "hiddenProjectColumns")
+        renderBoard()
+    }
+    @objc private func showAllColumns() {
+        hiddenColumns.removeAll()
+        preferences.removeObject(forKey: "hiddenProjectColumns")
+        renderBoard()
+    }
+    private func renderBoard() {
+        columnsMenu.removeAllItems()
+        let count = hiddenColumns.count
+        columnsMenu.addItem(withTitle: count == 0 ? "Columns" : "Columns · \(count) \(count == 1 ? "column" : "columns") hidden")
+        columnsMenu.menu?.autoenablesItems = false
+        for column in ProjectColumn.allCases {
+            let item = NSMenuItem(title: column.rawValue, action: #selector(toggleColumnVisibility(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = column.folderName
+            item.state = hiddenColumns.contains(column) ? .off : .on
+            columnsMenu.menu?.addItem(item)
+        }
+        columnsMenu.menu?.addItem(.separator())
+        let showAll = NSMenuItem(title: "Show all columns", action: #selector(showAllColumns), keyEquivalent: "")
+        showAll.target = self
+        showAll.isEnabled = count > 0
+        columnsMenu.menu?.addItem(showAll)
+        isRendering = true
+        defer { isRendering = false }
+        for view in boardColumns.arrangedSubviews {
+            boardColumns.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        projectTables = [:]
+        columnWidths = []
+        if hiddenColumns.count == ProjectColumn.allCases.count {
+            boardColumns.addArrangedSubview(NSTextField(labelWithString: "All columns are hidden. Choose Columns to show them."))
+        }
+        for column in ProjectColumn.allCases where !hiddenColumns.contains(column) {
+            let projects = board?.projects.filter { $0.column == column } ?? []
+            let title = NSTextField(labelWithString: "\(column.rawValue)  \(projects.count)")
+            title.font = .boldSystemFont(ofSize: 13)
+            let cards = NSTableView()
+            configure(cards, label: "\(column.rawValue) projects", rowHeight: 72)
+            cards.backgroundColor = .clear
+            cards.intercellSpacing = NSSize(width: 0, height: 4)
+            cards.selectionHighlightStyle = .regular
+            // Open on the completed click, so selecting a row can still begin a drag.
+            cards.target = self
+            cards.action = #selector(projectCardClicked(_:))
+            cards.doubleAction = #selector(projectCardClicked(_:))
+            cards.identifier = NSUserInterfaceItemIdentifier(column.rawValue)
+            cards.registerForDraggedTypes([Self.projectDrag])
+            cards.setDraggingSourceOperationMask(.move, forLocal: true)
+            projectTables[cards] = projects
+            cards.reloadData()
+            let menu = NSMenu()
+            let item = NSMenuItem(
+                title: "Open in Finder", action: #selector(openCardInFinder(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = column.rawValue
+            menu.addItem(item)
+            let moves = NSMenu()
+            for destination in ProjectColumn.allCases {
+                let action = NSMenuItem(title: destination.rawValue, action: #selector(moveCard(_:)), keyEquivalent: "")
+                action.target = self
+                action.representedObject = [column.rawValue, destination.rawValue]
+                moves.addItem(action)
+            }
+            let moveItem = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
+            moveItem.submenu = moves
+            menu.addItem(moveItem)
+            cards.menu = menu
+            let scroller = scroll(cards)
+            scroller.drawsBackground = false
+            let lane = stack([title], vertical: true)
+            let rule = WorkspaceSurface(.separatorColor)
+            rule.heightAnchor.constraint(equalToConstant: 1).isActive = true
+            lane.insertArrangedSubview(rule, at: 0)
+            rule.widthAnchor.constraint(equalTo: lane.widthAnchor).isActive = true
+            lane.addArrangedSubview(scroller)
+            boardColumns.addArrangedSubview(lane)
+            let width = lane.widthAnchor.constraint(equalToConstant: 155)
+            width.isActive = true
+            columnWidths.append(width)
+            lane.heightAnchor.constraint(equalTo: boardColumns.heightAnchor).isActive = true
+            scroller.widthAnchor.constraint(equalTo: lane.widthAnchor).isActive = true
+        }
+        resizeBoardColumns()
+    }
+    private func resizeBoardColumns() {
+        guard !columnWidths.isEmpty else { return }
+        // Keep document sizing out of the clip-view constraint graph; linking them fixes the window width.
+        let gaps = boardColumns.spacing * CGFloat(columnWidths.count - 1)
+        let width = max(155, (boardScroll.contentSize.width - gaps) / CGFloat(columnWidths.count))
+        for constraint in columnWidths where abs(constraint.constant - width) > 0.5 {
+            constraint.constant = width
+        }
+    }
+    func selectProject(_ project: ProjectFolder) {
+        guard !isNavigatingProjects else { return }
+        selectedProject = project
+        currentDirectory = project.url
+        showPage(.projects)
+        updateContext()
+        loadFiles()
+    }
+    @objc private func projectCardClicked(_ sender: NSTableView) {
+        if let projects = projectTables[sender], projects.indices.contains(sender.selectedRow) {
+            selectProject(projects[sender.selectedRow])
+        }
+    }
+    @objc private func backToBoard() {
+        guard !isNavigatingProjects else { return }
+        selectedProject = nil
+        currentDirectory = nil
+        updateContext()
+        loadFiles()
+    }
+    @objc private func upFolder() {
+        guard let selectedProject, let directory = currentDirectory,
+            directory.standardizedFileURL != selectedProject.url.standardizedFileURL
+        else { return }
+        browseDirectory(directory.deletingLastPathComponent())
+    }
+    @objc private func returnToProject() {
+        guard let sourceProject else { return }
+        if selectedProject?.id != sourceProject.id {
+            selectedProject = sourceProject
+            currentDirectory = activeNote?.fileURL?.deletingLastPathComponent()
+        }
+        showPage(.projects)
+        updateContext()
+        loadFiles()
+    }
+    private func loadFiles() {
+        filesTask?.cancel()
+        filesGeneration += 1
+        let generation = filesGeneration
+        files = []
+        filesTable.reloadData()
+        updateNavigationChrome()
+        guard let project = selectedProject else {
+            recordProjectLocation()
+            return
+        }
+        let directory = currentDirectory ?? project.url
+        folderLabel.stringValue = directory.path
+        upButton.isEnabled = directory.standardizedFileURL != project.url.standardizedFileURL
+        filesTask = Task { [weak self, store] in
+            do {
+                let loaded = try await store.files(in: project, directory: directory)
+                guard !Task.isCancelled, let self, generation == filesGeneration else { return }
+                files = loaded
+                filesTable.reloadData()
+                recordProjectLocation()
+                updateNavigationChrome()
+            } catch {
+                guard !Task.isCancelled, let self, generation == filesGeneration else { return }
+                message.stringValue = "Could not browse folder: \(error.localizedDescription)"
+            }
+        }
+    }
+    private func updateContext() {
+        window?.isRestorable = activeNote != nil && !isUntouchedCapture
+        newProjectButton.isEnabled = board != nil && loadTask == nil && !isCreatingProject && !isOrganising
+        organiseButton.isHidden = board?.needsOrganisation != true
+        organiseButton.isEnabled = board != nil && loadTask == nil && !isOrganising && !isCopying && !isCreatingProject && !isOpening
+        if let note = activeNote { window?.title = windowTitle(forDocumentDisplayName: note.displayName ?? "Note") }
+        projectsHeading.stringValue = selectedProject?.name ?? "Projects"
+        projectsHeading.toolTip = selectedProject?.name
+        projectsSubtitle.stringValue = selectedProject.map { "Project folder · " + $0.column.rawValue }
+            ?? board.map { "\($0.projects.count) projects · \($0.yearURL.lastPathComponent)" }
+            ?? "Choose a Projects folder to get started"
+        boardActions.isHidden = selectedProject != nil
+        columnPicker.selectItem(withTitle: (selectedProject?.column ?? .unsorted).rawValue)
+        columnPicker.isEnabled = selectedProject != nil && board?.metadataIssue == nil && !isOrganising
+        finderButton.isEnabled = selectedProject != nil
+        boardScroll.isHidden = selectedProject != nil
+        projectContext.isHidden = selectedProject == nil
+        folderToolbar.isHidden = selectedProject == nil
+        filesScroll.isHidden = selectedProject == nil
+        copyButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isCopying && !isOpening
+        fileActionsButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
+        filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
+        renameButton.isEnabled = filenameField.isEnabled
+        if filenameField.currentEditor() == nil, pendingFilename == nil {
+            filenameField.stringValue = activeNote?.fileURL.map { NoteFilename.isTemporary($0) ? "" : $0.lastPathComponent } ?? ""
+        }
+        returnButton.isHidden = sourceProject == nil
+        if isUntouchedCapture {
+            noteLabel.stringValue = "New note · start typing; drafts save automatically"
+        } else {
+            noteLabel.stringValue = activeNote?.isQuickDraft == true
+                ? "Quick note · saved automatically; assign to file it in project docs"
+                : (activeNote?.fileURL?.path ?? "Start typing a Quick Note")
+        }
+        noteLabel.toolTip = activeNote?.fileURL?.path
+        updateNavigationChrome()
+        refreshCurrentNoteVisit()
+    }
+    private func refreshCurrentNoteVisit() {
+        guard !isOpening, !isSwitchingDocument, !isNavigatingWorkspace,
+              page == .notes, workspaceHistory.indices.contains(workspaceHistoryIndex),
+              workspaceHistory[workspaceHistoryIndex].page == .notes,
+              let url = activeNote?.fileURL?.standardizedFileURL else { return }
+        workspaceHistory[workspaceHistoryIndex] = WorkspaceVisit(
+            page: .notes, noteURL: url, noteIdentity: activeNoteIdentity,
+            isFreshCapture: activeNote === newCapture,
+            projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex)
+    }
+    private func updateNavigationChrome() {
+        backButton.isEnabled = canGoBack
+        forwardButton.isEnabled = canGoForward
+        changeLocationButton.isHidden = page != .projects
+        changeLocationButton.isEnabled = !isNavigatingProjects && !isOrganising && !isCreatingProject
+        if page == .projects {
+            pathControl.placeholderString = "Choose a Projects folder"
+            pathControl.url = currentDirectory ?? board?.yearURL ?? root?.appendingPathComponent(String(year))
+            breadcrumb.stringValue = "Projects / \(year)" + (selectedProject.map { " / " + $0.name } ?? "")
+        } else {
+            pathControl.url = isUntouchedCapture ? nil : activeNote?.fileURL
+            pathControl.placeholderString = "New note · saves to unassigned_notes when you start typing"
+            breadcrumb.stringValue = "Quick Notes / " + (filter.selectedSegment == 1 ? "Unassigned" : "Recent")
+        }
+        pathControl.toolTip = pathControl.url?.path
+    }
+    private func recordProjectLocation() {
+        guard !isNavigatingProjects, let root, let board,
+              board.yearURL == root.appendingPathComponent(String(year)) else { return }
+        let location = ProjectLocation(root: root, year: year, yearID: board.yearID,
+                                       project: selectedProject, directory: currentDirectory)
+        if projectHistory.indices.contains(projectHistoryIndex) {
+            let previous = projectHistory[projectHistoryIndex]
+            let relative: (ProjectLocation) -> String? = { value in
+                guard let folder = value.project, let directory = value.directory else { return nil }
+                return String(directory.path.dropFirst(folder.url.path.count))
+            }
+            if previous.root == root, previous.yearID == board.yearID,
+               previous.project?.id == selectedProject?.id, relative(previous) == relative(location) {
+                projectHistory[projectHistoryIndex] = location
+                recordWorkspaceVisit()
+                updateNavigationChrome()
+                return
+            }
+        }
+        projectHistory = Array(projectHistory.prefix(projectHistoryIndex + 1))
+        projectHistory.append(location)
+        projectHistoryIndex = projectHistory.count - 1
+        recordWorkspaceVisit()
+        updateNavigationChrome()
+    }
+    private func recordWorkspaceVisit() {
+        guard !isNavigatingWorkspace else { return }
+        let visit: WorkspaceVisit
+        if page == .projects {
+            guard projectHistory.indices.contains(projectHistoryIndex) else { return }
+            visit = WorkspaceVisit(page: .projects, noteURL: nil, noteIdentity: nil,
+                                   isFreshCapture: false, projectHistoryIndex: projectHistoryIndex)
+        } else {
+            let contextIndex = sourceProject == nil ? nil : projectHistoryIndex
+            visit = WorkspaceVisit(page: .notes,
+                noteURL: activeNote?.fileURL?.standardizedFileURL,
+                noteIdentity: activeNoteIdentity,
+                isFreshCapture: activeNote === newCapture,
+                projectHistoryIndex: contextIndex)
+        }
+        if workspaceHistory.indices.contains(workspaceHistoryIndex) {
+            let current = workspaceHistory[workspaceHistoryIndex]
+            if current.page == visit.page, current.noteURL == visit.noteURL,
+               current.noteIdentity == visit.noteIdentity, current.isFreshCapture == visit.isFreshCapture,
+               current.projectHistoryIndex == visit.projectHistoryIndex { return }
+        }
+        workspaceHistory = Array(workspaceHistory.prefix(workspaceHistoryIndex + 1))
+        workspaceHistory.append(visit)
+        workspaceHistoryIndex = workspaceHistory.count - 1
+        updateNavigationChrome()
+    }
+    @objc func goBack() { Task { await navigateWorkspaceHistory(by: -1) } }
+    @objc func goForward() { Task { await navigateWorkspaceHistory(by: 1) } }
+    private func navigateWorkspaceHistory(by offset: Int) async -> Bool {
+        let destination = workspaceHistoryIndex + offset
+        guard abs(offset) == 1, workspaceHistory.indices.contains(destination),
+              !isNavigatingWorkspace, !isNavigatingProjects, !isOpening,
+              !isOrganising, !isCreatingProject else { return false }
+        isNavigatingWorkspace = true
+        defer { isNavigatingWorkspace = false; updateNavigationChrome() }
+        let visit = workspaceHistory[destination]
+        let restored: Bool
+        if visit.page == .projects {
+            guard let projectIndex = visit.projectHistoryIndex else { return false }
+            if projectIndex == projectHistoryIndex {
+                showPage(.projects)
+                restored = true
+            } else {
+                restored = await navigateProjectsHistory(to: projectIndex, showProjectsPage: true)
+            }
+        } else if let noteURL = visit.noteURL,
+                  activeNote?.fileURL?.standardizedFileURL != noteURL {
+            let context = visit.projectHistoryIndex.flatMap { index in
+                projectHistory.indices.contains(index) ? projectHistory[index].project : nil
+            }
+            if visit.isFreshCapture && visit.noteIdentity == nil {
+                restored = await withCheckedContinuation { continuation in
+                    createFreshCapture { continuation.resume(returning: $0) }
+                }
+            } else if let expectedIdentity = visit.noteIdentity,
+                      (try? await notesStore.identity(of: noteURL)) == expectedIdentity {
+                restored = await withCheckedContinuation { continuation in
+                    openNote(noteURL, project: context) { continuation.resume(returning: $0) }
+                }
+            } else {
+                message.stringValue = "This note is missing or has been replaced since this location was visited."
+                restored = false
+            }
+        } else if let noteURL = visit.noteURL, activeNote?.fileURL?.standardizedFileURL == noteURL {
+            sourceProject = visit.projectHistoryIndex.flatMap { index in
+                projectHistory.indices.contains(index) ? projectHistory[index].project : nil
+            }
+            showPage(.notes)
+            updateContext()
+            restored = true
+        } else {
+            restored = await withCheckedContinuation { continuation in
+                createFreshCapture { continuation.resume(returning: $0) }
+            }
+        }
+        if restored { workspaceHistoryIndex = destination }
+        return restored
+    }
+    @discardableResult
+    func navigateProjectsHistory(by offset: Int) async -> Bool {
+        let destination = projectHistoryIndex + offset
+        guard page == .projects, !isNavigatingProjects, !isOrganising, !isCreatingProject,
+              projectHistory.indices.contains(destination), abs(offset) == 1 else { return false }
+        let restored = await navigateProjectsHistory(to: destination, showProjectsPage: false)
+        if restored, let visitIndex = workspaceHistory.lastIndex(where: {
+            $0.page == .projects && $0.projectHistoryIndex == destination
+        }) {
+            workspaceHistoryIndex = visitIndex
+            updateNavigationChrome()
+        }
+        return restored
+    }
+    private func navigateProjectsHistory(to destination: Int, showProjectsPage: Bool) async -> Bool {
+        guard !isNavigatingProjects, !isOrganising, !isCreatingProject,
+              projectHistory.indices.contains(destination) else { return false }
+        let location = projectHistory[destination]
+        isNavigatingProjects = true
+        locationGeneration += 1
+        let generation = locationGeneration
+        filesGeneration += 1; filesTask?.cancel()
+        loadGeneration += 1; loadTask?.cancel(); loadTask = nil
+        updateNavigationChrome()
+        defer { isNavigatingProjects = false; updateNavigationChrome() }
+        do {
+            let loaded = try await store.load(projectsRoot: location.root, year: location.year)
+            guard loaded.yearID == location.yearID else { throw CocoaError(.fileNoSuchFile) }
+            let project = loaded.projects.first { $0.id == location.project?.id }
+            if location.project != nil && project == nil { throw CocoaError(.fileNoSuchFile) }
+            let directory: URL?
+            let entries: [ProjectFile]
+            if let project, let previous = location.project, let oldDirectory = location.directory {
+                directory = relocated(oldDirectory, from: previous.url, to: project.url)
+                guard let directory else { throw CocoaError(.fileNoSuchFile) }
+                entries = try await store.files(in: project, directory: directory)
+            } else { directory = nil; entries = [] }
+            guard generation == locationGeneration else { throw CancellationError() }
+            // Pending scans must not replace the successfully validated history destination.
+            loadGeneration += 1; loadTask?.cancel(); loadTask = nil
+            filesGeneration += 1; filesTask?.cancel()
+            root = location.root; year = location.year; board = loaded
+            selectedProject = project; currentDirectory = directory; files = entries
+            yearPicker.removeAllItems(); yearPicker.addItems(withTitles: loaded.years.map(String.init))
+            yearPicker.selectItem(withTitle: String(year))
+            projectHistoryIndex = destination
+            if showProjectsPage { page = .projects }
+            notesPage.isHidden = page != .notes
+            projectsPage.isHidden = page != .projects
+            notesNav.state = page == .notes ? .on : .off
+            projectsNav.state = page == .projects ? .on : .off
+            offerOrganisation = false
+            observeProjects(); renderBoard(); filesTable.reloadData(); updateContext()
+            message.stringValue = loaded.metadataIssue ?? ""
+            return true
+        } catch {
+            message.stringValue = "Could not revisit folder: \(error.localizedDescription)"
+            return false
+        }
+    }
+    func navigateToProjectDirectory(_ directory: URL) async throws {
+        guard let project = selectedProject, !isNavigatingProjects else { throw CocoaError(.userCancelled) }
+        filesGeneration += 1; filesTask?.cancel()
+        let generation = filesGeneration
+        let entries = try await store.files(in: project, directory: directory)
+        guard selectedProject?.id == project.id, generation == filesGeneration,
+              !isNavigatingProjects else { throw CancellationError() }
+        currentDirectory = directory; files = entries
+        filesTable.reloadData(); updateContext(); recordProjectLocation()
+    }
+    private func browseDirectory(_ directory: URL) {
+        Task { [weak self] in
+            do { try await self?.navigateToProjectDirectory(directory) }
+            catch { self?.message.stringValue = "Could not browse folder: \(error.localizedDescription)" }
+        }
+    }
+    @objc private func pathClicked() {
+        guard let url = pathControl.clickedPathItem?.url else { return }
+        guard page == .projects else { revealNote(); return }
+        if let project = selectedProject,
+           url == project.url || url.path.hasPrefix(project.url.path + "/") {
+            browseDirectory(url)
+        } else if let board, url == board.yearURL || board.columnFolders.values.contains(url) {
+            backToBoard()
+        } else {
+            // Ancestors outside the year are workspace choices, never implicit root changes.
+            pickProjectsFolder(startingAt: url)
+        }
+    }
+    @objc private func moveCard(_ sender: NSMenuItem) {
+        guard let names = sender.representedObject as? [String], names.count == 2,
+              let column = ProjectColumn(rawValue: names[1]),
+              let table = projectTables.keys.first(where: { $0.identifier?.rawValue == names[0] }),
+              let projects = projectTables[table] else { return }
+        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+        guard projects.indices.contains(row) else { return }
+        move(projects[row], to: column)
+    }
+    @objc private func moveProject() {
+        if let project = selectedProject,
+            let column = ProjectColumn(rawValue: columnPicker.titleOfSelectedItem ?? "")
+        {
+            move(project, to: column)
+        }
+    }
+    private func move(_ project: ProjectFolder, to column: ProjectColumn) {
+        guard !isOrganising else { return }
+        columnPicker.isEnabled = false
+        Task { [weak self, store] in
+            do {
+                try await store.setColumn(column, for: project)
+                self?.refreshBoard()
+            } catch {
+                self?.message.stringValue = "Could not change column: \(error.localizedDescription)"
+                self?.updateContext()
+            }
+        }
+    }
+    @objc private func openProjectInFinder() {
+        if let project = selectedProject { NSWorkspace.shared.open(project.url) }
+    }
+    @objc private func openCardInFinder(_ sender: NSMenuItem) {
+        if let column = sender.representedObject as? String,
+            let table = projectTables.keys.first(where: { $0.identifier?.rawValue == column }),
+            let projects = projectTables[table], projects.indices.contains(table.clickedRow)
+        {
+            NSWorkspace.shared.open(projects[table.clickedRow].url)
+        }
+    }
+    @objc func chooseNote() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [
+            UTType(filenameExtension: "md")!, UTType(filenameExtension: "markdown")!,
+        ]
+        panel.allowsMultipleSelection = false
+        panel.beginSheetModal(for: window!) { [weak self] response in
+            if response == .OK, let url = panel.url { self?.openNote(url) }
+        }
+    }
+    @objc private func revealNote() { performFileAction(external: false) }
+    @objc private func openExternalEditor() { performFileAction(external: true) }
+    private func performFileAction(external: Bool) {
+        guard let note = activeNote, !isOpening, !isUntouchedCapture else { return }
+        isOpening = true; updateContext()
+        Task { [self] in
+            let ready: Bool
+            if external || note.isQuickDraft { ready = await note.saveForFileAction() }
+            else { ready = true }
+            if ready, let url = note.fileURL {
+                if external {
+                    if !NSWorkspace.shared.open(url) { message.stringValue = "Could not open the default Markdown editor." }
+                } else { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            } else { message.stringValue = "Could not save the note. Text is still here; retry before opening it elsewhere." }
+            isOpening = false; updateContext()
+        }
+    }
+    func controlTextDidChange(_ notification: Notification) {
+        if notification.object as? NSTextField === filenameField { pendingFilename = filenameField.stringValue }
+    }
+    @objc private func renameCurrentNote() {
+        guard let note = activeNote, !isOpening else { return }
+        let name = filenameField.stringValue
+        isOpening = true; updateContext()
+        Task { [self] in
+            do { try await renameNote(note, to: name) }
+            catch { message.stringValue = "Could not rename: \(error.localizedDescription). The original is retained." }
+            isOpening = false; updateContext()
+        }
+    }
+    func renameNote(_ note: MarkdownDocument, to filename: String) async throws {
+        let source = note.fileURL
+        try await note.renameFile(to: filename)
+        if activeNote === note, let destination = note.fileURL {
+            pendingFilename = nil
+            let root = note.isQuickDraft ? quickDraftRoot(for: note.fileURL) : notesRoot
+            if let root, let loaded = try? await notesStore.load(root) {
+                activeQuickEntry = loaded.notes.first { $0.url.standardizedFileURL == destination.standardizedFileURL }
+            }
+        }
+        if let source, let destination = note.fileURL,
+           await reconcileRename(from: source, to: destination) {
+            message.stringValue = "Renamed to \(destination.path)."
+        }
+        updateContext(); refreshNotes(); loadFiles()
+    }
+    private func reconcileRename(from source: URL, to destination: URL) async -> Bool {
+        var complete = true
+        for root in Set(quickDraftRoots + [notesRoot].compactMap { $0 }) {
+            do { try await notesStore.reconcileRename(in: root, from: source, to: destination) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile { continue }
+            catch {
+                complete = false
+                message.stringValue = "File renamed to \(destination.path), but assignment history could not be updated: \(error.localizedDescription)"
+            }
+        }
+        return complete
+    }
+    @objc private func renameProjectFile(_ sender: NSButton) {
+        guard !isOpening, files.indices.contains(sender.tag), let project = selectedProject else { return }
+        let entry = files[sender.tag]
+        let alert = NSAlert()
+        alert.messageText = "Rename Markdown note"
+        alert.informativeText = "The file stays in this project folder. Existing files will not be replaced."
+        let field = NSTextField(string: entry.name)
+        field.frame = NSRect(x: 0, y: 0, width: 360, height: 24)
+        field.setAccessibilityLabel("New note filename")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename"); alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let name = field.stringValue
+            isOpening = true; updateContext()
+            Task { [self] in
+                do { try await renameProjectNote(entry.url, to: name, in: project) }
+                catch { message.stringValue = "Could not rename: \(error.localizedDescription). The original is retained." }
+                isOpening = false; updateContext()
+            }
+        }
+    }
+    func renameProjectNote(_ source: URL, to filename: String, in project: ProjectFolder) async throws {
+        let source = try await store.markdownFile(source, in: project)
+        if let note = NSDocumentController.shared.document(for: source) as? MarkdownDocument {
+            try await renameNote(note, to: filename)
+        } else {
+            let destination = try await store.renameNote(source, to: filename, in: project)
+            if await reconcileRename(from: source, to: destination) {
+                message.stringValue = "Renamed to \(destination.path)."
+            }
+            loadFiles(); refreshNotes()
+        }
+    }
+    func openNote(_ url: URL, project: ProjectFolder? = nil, completion: @escaping (Bool) -> Void = { _ in })
+    {
+        guard !isOpening else {
+            completion(false)
+            return
+        }
+        present()
+        isOpening = true
+        Task { [weak self, notesStore, store] in
+            if let self, let filed = quickNotes.first(where: { $0.isFiled && $0.url.standardizedFileURL == url.standardizedFileURL }) {
+                do {
+                    guard let folder = filed.filedProject else { throw CocoaError(.fileNoSuchFile) }
+                    _ = try await store.markdownFile(url, in: folder)
+                } catch {
+                    isOpening = false
+                    message.stringValue = "Could not open filed note: \(error.localizedDescription)"
+                    completion(false)
+                    return
+                }
+            }
+            let canonical = await notesStore.canonicalFileURL(url)
+            let identity = try? await notesStore.identity(of: canonical)
+            NSDocumentController.shared.openDocument(withContentsOf: canonical, display: false) {
+                [weak self] incoming, alreadyOpen, error in
+                guard let self else {
+                    completion(false)
+                    return
+                }
+                guard let note = incoming as? MarkdownDocument, error == nil else {
+                    isOpening = false
+                    message.stringValue =
+                        "Could not open note: \(error?.localizedDescription ?? "Unsupported document")"
+                    completion(false)
+                    return
+                }
+                let context = project ?? quickNotes.first { $0.url.standardizedFileURL == canonical.standardizedFileURL }?.filedProject
+                switchDocument(note, alreadyOpen: alreadyOpen, project: context,
+                               identity: identity, completion: completion)
+            }
+        }
+    }
+    private func switchDocument(_ note: MarkdownDocument, alreadyOpen: Bool, project: ProjectFolder?,
+                                identity: String?,
+                                completion: @escaping (Bool) -> Void) {
+        if note === activeNote {
+            isOpening = false
+            sourceProject = project
+            activeNoteIdentity = identity ?? activeNoteIdentity
+            updateContext()
+            renderNotes()
+            showPage(.notes)
+            if !isNavigatingWorkspace { recordWorkspaceVisit() }
+            completion(true)
+            return
+        }
+        let finish: (Bool) -> Void = { [weak self] allowed in
+            guard let self else { return }
+            closeDecision = nil
+            isOpening = false
+            if allowed {
+                isSwitchingDocument = true
+                attach(note)
+                sourceProject = project
+                activeNoteIdentity = identity
+                updateContext()
+                renderNotes()
+                showPage(.notes)
+                isSwitchingDocument = false
+                if !isNavigatingWorkspace { recordWorkspaceVisit() }
+            } else {
+                if !alreadyOpen { note.close() }
+                showPage(page)
+            }
+            selectActiveRow()
+            completion(allowed)
+        }
+        if let current = activeNote {
+            closeDecision = CloseDecision(finish)
+            current.canClose(withDelegate: closeDecision!,
+                shouldClose: #selector(CloseDecision.document(_:shouldClose:contextInfo:)), contextInfo: nil)
+        } else { finish(true) }
+    }
+    func attach(_ note: MarkdownDocument) {
+        guard note !== activeNote else { return }
+        pendingFilename = nil
+        if let old = activeNote {
+            old.onFileSaved = nil
+            old.onFileWillSave = nil
+            old.onFirstEdit = nil
+            old.removeWindowController(self)
+            old.close()
+        }
+        for controller in note.windowControllers {
+            note.removeWindowController(controller)
+            controller.close()
+        }
+        for view in editorContainer.subviews { view.removeFromSuperview() }
+        if let url = note.fileURL, quickDraftRoot(for: url) != nil {
+            note.configureDraft(at: url, parentMustExist: url.deletingLastPathComponent().standardizedFileURL == draftsRoot.standardizedFileURL && previousDraftsRoot != nil)
+        }
+        pin(note.makeEditorView(), in: editorContainer)
+        note.addWindowController(self)
+        activeNoteIdentity = nil
+        sourceProject = nil
+        activeQuickEntry = quickNotes.first {
+            $0.url.standardizedFileURL == note.fileURL?.standardizedFileURL
+        }
+        note.onFirstEdit = { [weak self, weak note] in
+            guard let self, activeNote === note else { return }
+            updateContext()
+            renderNotes()
+        }
+        note.onFileWillSave = { [weak self] in self?.savingQuickEntry = self?.activeQuickEntry }
+        note.onFileSaved = { [weak self, weak note] in if let note { self?.didSave(note) } }
+        window?.title = windowTitle(forDocumentDisplayName: note.displayName ?? "Note")
+        window?.makeFirstResponder(note.textView)
+        updateContext()
+        renderNotes()
+        showPage(.notes)
+    }
+    private func didSave(_ note: MarkdownDocument) {
+        updateContext()
+        guard let savedURL = note.fileURL else { return }
+        let previous = savingQuickEntry
+        let historyRoot = previous?.isFiled == true ? (quickDraftRoot(for: savedURL) ?? draftsRoot)
+            : (quickDraftRoot(for: savedURL) ?? notesRoot)
+        Task { [weak self, notesStore] in
+            let identity = try? await notesStore.identity(of: savedURL)
+            if let self, self.activeNote === note {
+                self.activeNoteIdentity = identity
+                self.refreshCurrentNoteVisit()
+            }
+            do {
+                if let historyRoot {
+                    try await notesStore.reconcileSave(in: historyRoot, previous: previous, savedURL: savedURL)
+                }
+            } catch {
+                self?.message.stringValue =
+                    "Note saved; assignment history could not be updated: \(error.localizedDescription)"
+            }
+            self?.refreshNotes()
+        }
+    }
+    @objc private func copyCurrentNote() {
+        guard activeNote != nil, !isCopying else { return }
+        guard let projects = board?.projects, !projects.isEmpty else {
+            showPage(.projects)
+            message.stringValue = "Choose a Projects folder, then return to Quick Notes to assign this note."
+            return
+        }
+        let menu = NSMenu()
+        for project in projects {
+            let item = NSMenuItem(
+                title: project.name, action: #selector(assignSelectedProject(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = project.id
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: copyButton.bounds.height), in: copyButton)
+    }
+    @objc private func assignSelectedProject(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String,
+            let project = board?.projects.first(where: { $0.id == id })
+        {
+            assignCurrentNote(to: project)
+        }
+    }
+    func assignCurrentNote(to project: ProjectFolder) {
+        guard let note = activeNote, !isUntouchedCapture, !isCopying, !isOpening else { return }
+        let requestedName = (pendingFilename ?? filenameField.stringValue).trimmingCharacters(in: .whitespacesAndNewlines)
+        isCopying = true; isOpening = true; updateContext()
+        Task { [self] in
+            defer {
+                isCopying = false; isOpening = false
+                updateContext(); refreshNotes()
+                if selectedProject?.id == project.id { loadFiles() }
+            }
+            do {
+                guard await note.saveForFileAction() else { throw note.lastSaveError ?? CocoaError(.fileWriteUnknown) }
+                let snapshot = try note.data(ofType: MarkdownDocument.markdownType)
+                if note.isQuickDraft, let sourceRoot = quickDraftRoot(for: note.fileURL) {
+                    let result = try await fileDraft(note, from: sourceRoot, named: requestedName, snapshot: snapshot, to: project)
+                    message.stringValue = result.issue ?? "Filed in \(result.url.path)."
+                    return
+                }
+                if note.fileURL?.deletingLastPathComponent().standardizedFileURL == project.url.appendingPathComponent("docs").standardizedFileURL {
+                    if !requestedName.isEmpty, requestedName != note.fileURL?.lastPathComponent {
+                        try await renameNote(note, to: requestedName)
+                    }
+                    sourceProject = project
+                    message.stringValue = "Already filed in \(note.fileURL!.path). No extra copy was created."
+                    return
+                }
+                if !requestedName.isEmpty, requestedName != note.fileURL?.lastPathComponent {
+                    try await renameNote(note, to: requestedName)
+                } else if let source = note.fileURL, note.isQuickDraft, NoteFilename.isTemporary(source) {
+                    let suggested = NoteFilename.suggested(for: String(decoding: snapshot, as: UTF8.self))
+                    for number in 1...1000 {
+                        let filename = number == 1 ? suggested : String(suggested.dropLast(3)) + " \(number).md"
+                        do { try await renameNote(note, to: filename); break }
+                        catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EEXIST) {
+                            if number == 1000 { throw error }
+                        }
+                    }
+                }
+                let source = note.fileURL
+                let name = source?.lastPathComponent ?? NoteFilename.suggested(for: String(decoding: snapshot, as: UTF8.self))
+                let destination = try await store.copyNote(snapshot, named: name, to: project)
+                do {
+                    if let root = note.isQuickDraft ? quickDraftRoot(for: source) : notesRoot, let source {
+                        try await notesStore.recordAssignment(in: root, source: source, project: project.name, destination: destination)
+                    }
+                    message.stringValue = "Saved to \(destination.path). The original remains open; edits to each file are independent."
+                } catch {
+                    message.stringValue = "Copy saved at \(destination.path), but assignment history could not be recorded: \(error.localizedDescription)"
+                }
+                refreshNotes()
+                if selectedProject?.id == project.id { loadFiles() }
+            } catch { message.stringValue = "Could not assign note: \(error.localizedDescription). Text is still here." }
+        }
+    }
+    private func fileDraft(_ note: MarkdownDocument, from draftsRoot: URL, named requestedName: String, snapshot: Data,
+                           to project: ProjectFolder) async throws -> (url: URL, issue: String?) {
+        guard let source = note.fileURL else { throw CocoaError(.fileNoSuchFile) }
+        let name = try NoteFilename.validated(!requestedName.isEmpty ? requestedName
+            : (NoteFilename.isTemporary(source) ? NoteFilename.suggested(for: String(decoding: snapshot, as: UTF8.self)) : source.lastPathComponent))
+        for _ in 0..<1000 {
+            let destination = try await store.filingDestination(named: name, to: project)
+            var reference: String?
+            do {
+                try await note.fileDraft(to: destination, validate: { [store] in try store.validate(project) }, prepare: { [notesStore, draftsRoot] source in
+                    reference = try await notesStore.prepareFiling(in: draftsRoot, source: source, project: project, destination: destination)
+                }, didMove: { [notesStore, draftsRoot] _ in
+                    guard let reference else { throw CocoaError(.fileWriteUnknown) }
+                    try await notesStore.completeFiling(in: draftsRoot, key: reference)
+                })
+            } catch {
+                if let reference { try? await notesStore.cancelFiling(in: draftsRoot, key: reference) }
+                if note.fileURL?.standardizedFileURL == destination.standardizedFileURL {
+                    pendingFilename = nil
+                    sourceProject = project
+                    currentDirectory = destination.deletingLastPathComponent()
+                    if let loaded = try? await notesStore.load(draftsRoot) {
+                        activeQuickEntry = loaded.notes.first { $0.url.standardizedFileURL == destination.standardizedFileURL && $0.availabilityIssue == nil }
+                    }
+                    return (destination, "Note filed at \(destination.path), but filing could not finish: \(error.localizedDescription)")
+                }
+                if (error as NSError).domain == NSPOSIXErrorDomain, (error as NSError).code == Int(EEXIST) { continue }
+                throw error
+            }
+            pendingFilename = nil
+            sourceProject = project
+            currentDirectory = destination.deletingLastPathComponent()
+            let loaded = try await notesStore.load(draftsRoot)
+            activeQuickEntry = loaded.notes.first { $0.url.standardizedFileURL == destination.standardizedFileURL }
+            return (destination, nil)
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        if tableView === notesTable { return noteURLs.count }
+        if tableView === filesTable { return files.count }
+        return projectTables[tableView]?.count ?? 0
+    }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if let projects = projectTables[tableView] {
+            let identifier = NSUserInterfaceItemIdentifier("project-card")
+            let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? ProjectCardCell
+                ?? ProjectCardCell(frame: .zero)
+            cell.identifier = identifier
+            cell.textField?.stringValue = projects[row].name
+            cell.toolTip = projects[row].name
+            cell.textField?.toolTip = projects[row].name
+            cell.setAccessibilityLabel(projects[row].name)
+            return cell
+        }
+        let identifier = NSUserInterfaceItemIdentifier(tableView === notesTable ? "note" : "file")
+        let cell: NSTableCellView
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
+            cell = reused
+        } else {
+            cell = NSTableCellView()
+            cell.identifier = identifier
+            let title = NSTextField(labelWithString: "")
+            title.lineBreakMode = .byTruncatingMiddle
+            cell.textField = title
+            let labels = stack([title], vertical: true)
+            if tableView === notesTable {
+                let detail = NSTextField(labelWithString: "")
+                detail.identifier = NSUserInterfaceItemIdentifier("detail")
+                detail.font = .systemFont(ofSize: 11)
+                detail.textColor = .secondaryLabelColor
+                detail.lineBreakMode = .byTruncatingMiddle
+                labels.addArrangedSubview(detail)
+            }
+            labels.spacing = 2
+            fillWidths(labels)
+            if tableView === filesTable {
+                let rename = button("Rename…", #selector(renameProjectFile(_:)))
+                rename.identifier = NSUserInterfaceItemIdentifier("rename")
+                let row = stack([labels, rename])
+                labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
+                pin(row, in: cell, inset: 4)
+            } else { pin(labels, in: cell, inset: 4) }
+            labels.distribution = .gravityAreas
+        }
+        if tableView === filesTable {
+            cell.textField?.stringValue = (files[row].isDirectory ? "▸ " : "") + files[row].name
+            cell.toolTip = files[row].url.path
+            func findRename(_ view: NSView) -> NSButton? {
+                if let button = view as? NSButton, button.identifier?.rawValue == "rename" { return button }
+                return view.subviews.compactMap(findRename).first
+            }
+            if let rename = findRename(cell) {
+                rename.tag = row
+                rename.isHidden = files[row].isDirectory || !["md", "markdown"].contains(files[row].url.pathExtension.lowercased())
+                rename.setAccessibilityLabel("Rename " + files[row].name)
+            }
+        } else {
+            let url = noteURLs[row]
+            cell.textField?.stringValue = url.lastPathComponent
+            cell.toolTip = url.path
+            let item = quickNotes.first { $0.url.standardizedFileURL == url.standardizedFileURL }
+            let draft = quickDraftRoot(for: url) != nil
+            if draft && NoteFilename.isTemporary(url) { cell.textField?.stringValue = "Draft · " + url.lastPathComponent.dropFirst(6).prefix(19) }
+            var subtitle =
+                item.map {
+                    let location = $0.assignments.isEmpty ? "Unassigned"
+                        : ($0.isFiled ? "Filed in " : "Copied to ") + $0.assignments.map(\.project).joined(separator: ", ")
+                    return $0.availabilityIssue == nil ? location : "Unavailable · " + location
+                } ?? "Open file · \(url.deletingLastPathComponent().lastPathComponent)"
+            if item == nil, let sourceProject, url.path.hasPrefix(sourceProject.url.path + "/") {
+                subtitle = sourceProject.name + " / " + String(url.path.dropFirst(sourceProject.url.path.count + 1))
+            }
+            if filter.selectedSegment == 1, item?.assignments.isEmpty == false {
+                subtitle = "Open note · " + subtitle
+            }
+            func detail(in view: NSView) -> NSTextField? {
+                if let field = view as? NSTextField, field.identifier?.rawValue == "detail" { return field }
+                return view.subviews.compactMap { detail(in: $0) }.first
+            }
+            detail(in: cell)?.stringValue = subtitle
+        }
+        return cell
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard !isRendering, let table = notification.object as? NSTableView else { return }
+        if projectTables[table] != nil { return }
+        if table === filesTable {
+            guard files.indices.contains(table.selectedRow), let project = selectedProject else { return }
+            let entry = files[table.selectedRow]
+            if entry.isDirectory {
+                browseDirectory(entry.url)
+            } else if ["md", "markdown"].contains(entry.url.pathExtension.lowercased()) {
+                Task { [weak self, store] in
+                    do {
+                        let url = try await store.markdownFile(entry.url, in: project)
+                        self?.openNote(url, project: project)
+                    } catch {
+                        self?.message.stringValue =
+                            "Could not open project note: \(error.localizedDescription)"
+                    }
+                }
+            }
+            return
+        }
+        let row = notesTable.selectedRow
+        if noteURLs.indices.contains(row) {
+            let url = noteURLs[row]
+            if let issue = quickNotes.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL })?.availabilityIssue {
+                message.stringValue = "Could not open filed note: " + issue
+                selectActiveRow()
+                return
+            }
+            let context =
+                activeNote?.fileURL?.standardizedFileURL == noteURLs[row].standardizedFileURL
+                ? sourceProject : nil
+            openNote(url, project: context) { [weak self] _ in self?.selectActiveRow() }
+        }
+    }
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard let projects = projectTables[tableView], projects.indices.contains(row),
+            board?.metadataIssue == nil
+        else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(projects[row].id, forType: Self.projectDrag)
+        return item
+    }
+    private func droppedProject(_ info: any NSDraggingInfo) -> ProjectFolder? {
+        guard let source = info.draggingSource as? NSTableView, projectTables[source] != nil,
+            board?.metadataIssue == nil, let id = info.draggingPasteboard.string(forType: Self.projectDrag)
+        else { return nil }
+        return board?.projects.first { $0.id == id }
+    }
+    func tableView(
+        _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
+        proposedDropOperation dropOperation: NSTableView.DropOperation
+    ) -> NSDragOperation {
+        guard projectTables[tableView] != nil, droppedProject(info) != nil else { return [] }
+        tableView.setDropRow(-1, dropOperation: .on)
+        return .move
+    }
+    func tableView(
+        _ tableView: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
+        dropOperation: NSTableView.DropOperation
+    ) -> Bool {
+        guard let project = droppedProject(info),
+            let column = ProjectColumn(rawValue: tableView.identifier?.rawValue ?? "")
+        else { return false }
+        move(project, to: column)
+        return true
+    }
+}

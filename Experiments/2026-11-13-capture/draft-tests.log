@@ -1,0 +1,59 @@
+Test Suite 'Selected tests' started at 2026-11-13 13:24:03.420.
+Test Suite 'PressCockpitEditorPackageTests.xctest' started at 2026-11-13 13:24:03.426.
+Test Suite 'DraftTests' started at 2026-11-13 13:24:03.427.
+Test Case '-[PressCockpitEditorTests.DraftTests testContinuousTypingStillProtectsDraftBeforeTypingStops]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testContinuousTypingStillProtectsDraftBeforeTypingStops]' passed (2.027 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testDraftAssignmentIsRecordedAndSurvivesAutomaticReplacement]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testDraftAssignmentIsRecordedAndSurvivesAutomaticReplacement]' passed (0.632 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testEditsDuringPendingDraftSaveAreSerializedAndRetained]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testEditsDuringPendingDraftSaveAreSerializedAndRetained]' passed (0.056 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFailedDraftWriteRetainsTextAndSwitchCanCancelThenRetry]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testFailedDraftWriteRetainsTextAndSwitchCanCancelThenRetry]' passed (0.796 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testFirstLaunchIsImmediatelyEditableWithoutFoldersAndAutosaveKeepsUndo]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testFirstLaunchIsImmediatelyEditableWithoutFoldersAndAutosaveKeepsUndo]' passed (0.725 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testNativeRecoverySnapshotDoesNotTurnDraftIntoExplicitSaveFile]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testNativeRecoverySnapshotDoesNotTurnDraftIntoExplicitSaveFile]' passed (0.170 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testNewNoteAndCloseFlushDraftsAndRelaunchResumesLatest]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testNewNoteAndCloseFlushDraftsAndRelaunchResumesLatest]' passed (0.278 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testSaveAsFilesSeparatelyAndExternalEditsStillNeedExplicitSave]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testSaveAsFilesSeparatelyAndExternalEditsStillNeedExplicitSave]' passed (0.871 seconds).
+Test Case '-[PressCockpitEditorTests.DraftTests testStartupResumeNeverReplacesTextAlreadyTypedAndFolderFailureKeepsDraftList]' started.
+Test Case '-[PressCockpitEditorTests.DraftTests testStartupResumeNeverReplacesTextAlreadyTypedAndFolderFailureKeepsDraftList]' passed (0.146 seconds).
+Test Suite 'DraftTests' passed at 2026-11-13 13:24:09.130.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 5.703 (5.704) seconds
+Test Suite 'PressCockpitEditorPackageTests.xctest' passed at 2026-11-13 13:24:09.130.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 5.703 (5.704) seconds
+Test Suite 'Selected tests' passed at 2026-11-13 13:24:09.130.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 5.703 (5.710) seconds
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+[0/1] Planning build
+Building for production...
+[0/5] Write sources
+[2/5] Write swift-version--58304C5D6DBC2206.txt
+[4/6] Compiling PressCockpitEditor MarkdownDocument.swift
+$HOME/My Drive/coding_projects/Resources/Overig/presscockpit_rebuild/Sources/PressCockpitEditor/MarkdownDocument.swift:45:15: warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 43 |     override nonisolated init() {
+ 44 |         // AppKit creates concurrently readable documents off-main despite the SDK's init annotation.
+ 45 |         super.init()
+    |               `- warning: call to main actor-isolated initializer 'init()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 46 |     }
+ 47 | 
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSDocument.h:98:1: note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 96 | You can override this method to perform initialization that must be done both when creating new empty documents and when opening existing documents. Your override must invoke super to initialize private NSDocument instance variables. It must never return nil. If an error can occur during object initialization, check for the error in an override of -initWithType:error:, -initWithContentsOfURL:ofType:error:, or -initForURL:withContentsOfURL:ofType:error:, because those methods can return NSErrors.
+ 97 | */
+ 98 | - (instancetype)init NS_DESIGNATED_INITIALIZER;
+    | `- note: calls to initializer 'init()' from outside of its actor context are implicitly asynchronous
+ 99 | 
+100 | #pragma mark *** Creation ***
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[4/8] Write Objects.LinkFileList
+[5/8] Linking PressCockpitEditor
+[7/9] Compiling PressCockpitEditorTests DraftTests.swift
+[7/9] Write Objects.LinkFileList
+[8/9] Linking PressCockpitEditorPackageTests
+Build complete! (7.62s)
