@@ -17,7 +17,10 @@ enum NoteFilename {
     }
 
     static func validated(_ filename: String) throws -> String {
-        let value = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entered = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The filename field is a title field in normal use; append Markdown's
+        // extension when the user enters only a name. Keep rejecting other types.
+        let value = (entered as NSString).pathExtension.isEmpty ? entered + ".md" : entered
         let stem = (value as NSString).deletingPathExtension
         guard !stem.isEmpty, !value.hasPrefix("."),
               !value.contains(where: { "/\\:".contains($0) || $0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }),

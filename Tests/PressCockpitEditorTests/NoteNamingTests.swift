@@ -61,6 +61,7 @@ final class NoteNamingTests: XCTestCase {
         XCTAssertEqual(NoteFilename.suggested(for: "\n#\n"), "Note.md")
         XCTAssertLessThanOrEqual(NoteFilename.suggested(for: String(repeating: "👩🏽‍💻", count: 100)).decomposedStringWithCanonicalMapping.utf8.count, 240)
         XCTAssertEqual(try NoteFilename.validated("Café 中文.md"), "Café 中文.md")
+        XCTAssertEqual(try NoteFilename.validated("testnote3"), "testnote3.md")
         for name in ["", ".hidden.md", "../escape.md", "bad/name.md", "bad:name.md", "bad\nname.md", "note.txt", String(repeating: "e", count: 241) + ".md"] {
             XCTAssertThrowsError(try NoteFilename.validated(name), name)
         }
@@ -261,7 +262,7 @@ final class NoteNamingTests: XCTestCase {
             return view.subviews.compactMap(findField).first
         }
         let field = try XCTUnwrap(findField(workspace.window!.contentView!))
-        field.stringValue = "My chosen filename.md"
+        field.stringValue = "My chosen filename"
         workspace.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
         // A background protection completion must not clear the filename being edited.
         let saved = await note.protectDraft()

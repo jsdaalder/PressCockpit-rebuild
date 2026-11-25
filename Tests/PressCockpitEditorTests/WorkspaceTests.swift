@@ -182,6 +182,73 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.page, .notes)
     }
 
+    func testAssignedQuickNoteOpensItsProjectFromQuickNotes() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-note-project-link-\(UUID())").resolvingSymlinksInPath()
+        let projectsRoot = root.appendingPathComponent("Projects")
+        let notesRoot = root.appendingPathComponent("notes")
+        let year = Calendar.current.component(.year, from: Date())
+        try FileManager.default.createDirectory(at: projectsRoot.appendingPathComponent("\(year)/Example/docs"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: notesRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let board = try await ProjectStore().load(projectsRoot: projectsRoot, year: year)
+        let project = try XCTUnwrap(board.projects.first)
+        let sourceURL = notesRoot.appendingPathComponent("source.md")
+        let copyURL = project.url.appendingPathComponent("docs/source.md")
+        let note = try document("source", at: sourceURL)
+        try Data("source".utf8).write(to: copyURL)
+        try await QuickNotesStore().recordAssignment(in: notesRoot, source: sourceURL, project: project.name, destination: copyURL)
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
+        workspace.useNotesRoot(notesRoot, remember: false)
+        workspace.useProjectsRoot(projectsRoot, remember: false)
+        defer { note.close(); workspace.close() }
+        for _ in 0..<200 where workspace.board?.projects.isEmpty != false || workspace.quickNotes.first?.assignments.isEmpty != false {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        let opened: Bool = await withCheckedContinuation { continuation in
+            workspace.openNote(sourceURL) { continuation.resume(returning: $0) }
+        }
+        XCTAssertTrue(opened)
+        XCTAssertTrue(click("Open project", in: workspace.window!.contentView!))
+        XCTAssertEqual(workspace.page, .projects)
+        XCTAssertEqual(workspace.selectedProject?.id, project.id)
+        for _ in 0..<200 where workspace.displayedPath?.standardizedFileURL != copyURL.deletingLastPathComponent().standardizedFileURL {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(workspace.displayedPath?.standardizedFileURL, copyURL.deletingLastPathComponent().standardizedFileURL)
+    }
+
+    func testStopShowingIncludedFolderOnlyRemovesItFromQuickNotes() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-uninclude-notes-\(UUID())").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaultsName = "PressCockpitTests.\(UUID())"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { preferences.removePersistentDomain(forName: defaultsName) }
+        let file = root.appendingPathComponent("keep-this.md")
+        try Data("synthetic".utf8).write(to: file)
+        let note = try document("synthetic", at: file)
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"), preferences: preferences)
+        workspace.attach(note)
+        defer { note.close(); workspace.close() }
+        workspace.useNotesRoot(root)
+        for _ in 0..<100 where workspace.quickNotes.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(workspace.quickNotes.map { $0.url.resolvingSymlinksInPath().standardizedFileURL },
+                       [file.resolvingSymlinksInPath().standardizedFileURL])
+
+        XCTAssertTrue(NSApp.sendAction(NSSelectorFromString("stopShowingNotesRoot"), to: workspace, from: nil))
+        for _ in 0..<100 where workspace.activeNote === note { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(workspace.activeNote === note)
+        for _ in 0..<100 where !workspace.quickNotes.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(workspace.notesRoot)
+        XCTAssertNil(preferences.string(forKey: "notesRoot"))
+        XCTAssertTrue(workspace.quickNotes.isEmpty)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "synthetic")
+    }
+
     func testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-save-history-test-\(UUID())").resolvingSymlinksInPath()

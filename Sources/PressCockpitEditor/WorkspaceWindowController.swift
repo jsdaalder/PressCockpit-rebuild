@@ -108,7 +108,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let noteLabel = NSTextField(labelWithString: "Open a Markdown note to start writing")
     private let copyButton = NSButton(title: "Assign to project…", target: nil, action: nil)
     private let fileActionsButton = NSButton(title: "More ▾", target: nil, action: nil)
-    private let returnButton = NSButton(title: "Back to project folder", target: nil, action: nil)
+    private let returnButton = NSButton(title: "Open project", target: nil, action: nil)
     private let filenameField = NSTextField()
     private let renameButton = NSButton(title: "Rename", target: nil, action: nil)
     private let editorContainer = NSView()
@@ -472,6 +472,23 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         notesRootLabel.stringValue = "Also showing: \(url.path)"
         refreshNotes()
     }
+    @objc private func stopShowingNotesRoot() {
+        guard let notesRoot else { return }
+        if let url = activeNote?.fileURL, path(url, isInside: notesRoot) {
+            createFreshCapture { [weak self] allowed in
+                guard let self, allowed else { return }
+                self.finishStoppingNotesRoot()
+            }
+        } else {
+            finishStoppingNotesRoot()
+        }
+    }
+    private func finishStoppingNotesRoot() {
+        notesRoot = nil
+        preferences.removeObject(forKey: "notesRoot")
+        notesRootLabel.stringValue = ""
+        refreshNotes()
+    }
     func restoreNotesRoot() {
         if let path = preferences.string(forKey: "notesRoot") {
             useNotesRoot(URL(fileURLWithPath: path))
@@ -540,6 +557,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         trash.isEnabled = selectedTrashURL != nil && !isOpening
         menu.addItem(trash)
         menu.addItem(.separator())
+        if notesRoot != nil {
+            let stop = NSMenuItem(title: "Stop showing included folder", action: #selector(stopShowingNotesRoot), keyEquivalent: "")
+            stop.target = self
+            menu.addItem(stop)
+        }
         for (title, action) in [("Include folder…", #selector(chooseNotesFolder)), ("Refresh notes", #selector(refreshNotesClicked))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
@@ -1055,14 +1077,39 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         browseDirectory(directory.deletingLastPathComponent())
     }
     @objc private func returnToProject() {
-        guard let sourceProject else { return }
-        if selectedProject?.id != sourceProject.id {
-            selectedProject = sourceProject
-            currentDirectory = activeNote?.fileURL?.deletingLastPathComponent()
-        }
+        guard let (project, directory) = activeNoteProjectContext() else { return }
+        selectedProject = project
+        currentDirectory = directory ?? project.url
+        sourceProject = project
         showPage(.projects)
         updateContext()
         loadFiles()
+    }
+    private func activeNoteProjectContext() -> (ProjectFolder, URL?)? {
+        guard let noteURL = activeNote?.fileURL?.standardizedFileURL,
+              let projects = board?.projects else { return nil }
+        let entry = quickNotes.first { $0.id == activeNoteIdentity }
+            ?? quickNotes.first { $0.url.standardizedFileURL == noteURL }
+        for project in projects {
+            if sourceProject?.id == project.id || entry?.filedProject?.id == project.id {
+                let directory = path(noteURL, isInside: project.url) ? noteURL.deletingLastPathComponent() : nil
+                return (project, directory)
+            }
+            if let assignment = entry?.assignments.first(where: {
+                path(URL(fileURLWithPath: $0.path).standardizedFileURL, isInside: project.url)
+            }) {
+                return (project, URL(fileURLWithPath: assignment.path).deletingLastPathComponent())
+            }
+            if path(noteURL, isInside: project.url) {
+                return (project, noteURL.deletingLastPathComponent())
+            }
+        }
+        return nil
+    }
+    private func path(_ url: URL, isInside directory: URL) -> Bool {
+        let child = url.standardizedFileURL.path
+        let parent = directory.standardizedFileURL.path
+        return child == parent || child.hasPrefix(parent.hasSuffix("/") ? parent : parent + "/")
     }
     private func loadFiles() {
         filesTask?.cancel()
@@ -1118,7 +1165,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         if filenameField.currentEditor() == nil, pendingFilename == nil {
             filenameField.stringValue = activeNote?.fileURL.map { NoteFilename.isTemporary($0) ? "" : $0.lastPathComponent } ?? ""
         }
-        returnButton.isHidden = sourceProject == nil
+        returnButton.isHidden = activeNoteProjectContext() == nil
         if isUntouchedCapture {
             noteLabel.stringValue = "New note · start typing; drafts save automatically"
         } else {
