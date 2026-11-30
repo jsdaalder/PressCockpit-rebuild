@@ -48,7 +48,7 @@ final class DraftTests: XCTestCase {
         workspace.startCapture()
         let note = try XCTUnwrap(workspace.activeNote)
         defer { note.close(); workspace.close() }
-        XCTAssertNil(workspace.notesRoot)
+        XCTAssertEqual(workspace.notesCollectionRoot, drafts.deletingLastPathComponent().standardizedFileURL)
         XCTAssertNil(workspace.board)
         XCTAssertTrue(note.isQuickDraft)
         XCTAssertNotNil(note.textView)
@@ -209,7 +209,7 @@ final class DraftTests: XCTestCase {
         let blank = try XCTUnwrap(workspace.activeNote)
         defer { blank.close(); workspace.close() }
         insert("new call now", in: blank)
-        workspace.useNotesRoot(root.appendingPathComponent("missing"), remember: false)
+        workspace.useNotesTree(root.appendingPathComponent("missing"))
         try await waitUntil { workspace.quickNotes.contains(where: { $0.url.standardizedFileURL == previous.standardizedFileURL }) }
         XCTAssertTrue(workspace.activeNote === blank)
         XCTAssertEqual(blank.textView?.string, "new call now")

@@ -151,6 +151,80 @@ actor QuickNotesStore {
         return QuickNotesList(root: root, notes: notes, historyIssue: issue)
     }
 
+    func loadRecursively(in requestedRoot: URL, metadataRoots: [URL] = []) throws -> QuickNotesList {
+        try directory(requestedRoot)
+        let root = canonicalFileURL(requestedRoot)
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]
+        guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else {
+            throw error("Could not enumerate the Quick Notes folder.")
+        }
+        var folders = [root]
+        while let url = enumerator.nextObject() as? URL {
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: keys)
+            guard values.isSymbolicLink != true, values.isAliasFile != true else {
+                enumerator.skipDescendants()
+                continue
+            }
+            if values.isDirectory == true {
+                if url.lastPathComponent == "unassigned_docs" {
+                    enumerator.skipDescendants()
+                } else {
+                    folders.append(url)
+                }
+            }
+        }
+
+        var notes: [QuickNote] = [], issues: [String] = []
+        for folder in folders {
+            try Task.checkCancellation()
+            do {
+                let loaded = try load(folder)
+                notes.append(contentsOf: loaded.notes)
+                if let issue = loaded.historyIssue { issues.append(issue) }
+            } catch { issues.append("Could not read \(folder.path): \(error.localizedDescription)") }
+        }
+
+        if let history = try? read(root) {
+            for index in notes.indices {
+                for assignment in history.records[notes[index].id] ?? [] where !notes[index].assignments.contains(assignment) {
+                    notes[index].assignments.append(assignment)
+                }
+            }
+        }
+
+        for metadataRoot in Set(metadataRoots.map(\.standardizedFileURL)) where !isInside(metadataRoot, root: root) {
+            try Task.checkCancellation()
+            guard let history = try? read(metadataRoot) else { continue }
+            for index in notes.indices {
+                for assignment in history.records[notes[index].id] ?? [] where !notes[index].assignments.contains(assignment) {
+                    notes[index].assignments.append(assignment)
+                }
+            }
+            if let filedNotes = try? load(metadataRoot).notes {
+                notes.append(contentsOf: filedNotes.filter { $0.isFiled && isInside($0.url, root: root) })
+            }
+        }
+
+        var unique: [URL: QuickNote] = [:]
+        for note in notes {
+            let key = canonicalFileURL(note.url).standardizedFileURL
+            if unique[key]?.isFiled != true { unique[key] = note }
+        }
+        let sorted = unique.values.sorted {
+            $0.modified == $1.modified
+                ? $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
+                : $0.modified > $1.modified
+        }
+        return QuickNotesList(root: root, notes: sorted, historyIssue: issues.isEmpty ? nil : issues.joined(separator: " · "))
+    }
+
+    private func isInside(_ candidate: URL, root: URL) -> Bool {
+        let child = canonicalFileURL(candidate).standardizedFileURL.path
+        let parent = canonicalFileURL(root).standardizedFileURL.path
+        return child == parent || child.hasPrefix(parent.hasSuffix("/") ? parent : parent + "/")
+    }
+
     func prepareDraftDirectory(_ root: URL, parentMustExist: Bool = false) throws {
         do { try directory(root) }
         catch let problem as CocoaError where problem.code == .fileReadNoSuchFile {
@@ -228,7 +302,7 @@ actor QuickNotesStore {
     }
 
     func moveToTrash(_ url: URL, allowedRoots: [URL]) throws {
-        guard allowedRoots.contains(where: { canonicalFileURL(url.deletingLastPathComponent()) == canonicalFileURL($0) }) else {
+        guard allowedRoots.contains(where: { isInside(url, root: $0) }) else {
             throw error("Only notes in the configured Quick Notes folders can be moved to Trash.")
         }
         let original = try note(url)
@@ -293,7 +367,7 @@ actor QuickNotesStore {
     func recordAssignment(in root: URL, source: URL, project: String, destination: URL) throws {
         try directory(root)
         let root = canonicalFileURL(root)
-        guard canonicalFileURL(source.deletingLastPathComponent()) == root else { return }
+        guard isInside(source, root: root) else { return }
         try update(root) { history in
             let id = try note(source).id
             let assignment = NoteAssignment(project: project, path: destination.path)

@@ -153,7 +153,7 @@ final class WorkspaceTests: XCTestCase {
         for _ in 0..<12 { _ = try await store.create(in: noteRoot) }
         let projectFile = try document("# Project file", at: root.appendingPathComponent("project.md"))
         let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
-        workspace.useNotesRoot(noteRoot, remember: false)
+        workspace.useNotesTree(noteRoot)
         let project = ProjectFolder(id: "context", url: root, name: "Example project", column: .unsorted)
         let opened: Bool = await withCheckedContinuation { continuation in
             workspace.openNote(projectFile.fileURL!, project: project) { continuation.resume(returning: $0) }
@@ -200,7 +200,7 @@ final class WorkspaceTests: XCTestCase {
         try Data("source".utf8).write(to: copyURL)
         try await QuickNotesStore().recordAssignment(in: notesRoot, source: sourceURL, project: project.name, destination: copyURL)
         let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
-        workspace.useNotesRoot(notesRoot, remember: false)
+        workspace.useNotesTree(notesRoot)
         workspace.useProjectsRoot(projectsRoot, remember: false)
         defer { note.close(); workspace.close() }
         for _ in 0..<200 where workspace.board?.projects.isEmpty != false || workspace.quickNotes.first?.assignments.isEmpty != false {
@@ -220,33 +220,38 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.displayedPath?.standardizedFileURL, copyURL.deletingLastPathComponent().standardizedFileURL)
     }
 
-    func testStopShowingIncludedFolderOnlyRemovesItFromQuickNotes() async throws {
+    func testQuickNotesOnlyListsMarkdownInsideSelectedProjectsYearRecursively() async throws {
         _ = NSApplication.shared
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-uninclude-notes-\(UUID())").resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-recursive-notes-\(UUID())").resolvingSymlinksInPath()
+        let projectsRoot = root.appendingPathComponent("Projects")
+        let year = Calendar.current.component(.year, from: Date())
+        let yearRoot = projectsRoot.appendingPathComponent(String(year))
+        let docs = yearRoot.appendingPathComponent("unsorted/Example/docs")
+        let nested = docs.appendingPathComponent("nested/deeper")
+        let unassignedDocs = yearRoot.appendingPathComponent("unassigned_notes/unassigned_docs")
+        let demo = root.appendingPathComponent("PressCockpit Demo/Quick Notes")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: unassignedDocs, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: demo, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let defaultsName = "PressCockpitTests.\(UUID())"
-        let preferences = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { preferences.removePersistentDomain(forName: defaultsName) }
-        let file = root.appendingPathComponent("keep-this.md")
-        try Data("synthetic".utf8).write(to: file)
-        let note = try document("synthetic", at: file)
-        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"), preferences: preferences)
-        workspace.attach(note)
-        defer { note.close(); workspace.close() }
-        workspace.useNotesRoot(root)
-        for _ in 0..<100 where workspace.quickNotes.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(workspace.quickNotes.map { $0.url.resolvingSymlinksInPath().standardizedFileURL },
-                       [file.resolvingSymlinksInPath().standardizedFileURL])
+        let expected = [yearRoot.appendingPathComponent("top.md"), docs.appendingPathComponent("call.md"), nested.appendingPathComponent("detail.md")]
+        for file in expected + [unassignedDocs.appendingPathComponent("hidden-from-notes.md"), demo.appendingPathComponent("demo.md")] {
+            try Data("synthetic".utf8).write(to: file)
+        }
+        let linked = yearRoot.appendingPathComponent("linked", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: demo)
+        let outside = try document("outside", at: demo.appendingPathComponent("open-outside.md"))
 
-        XCTAssertTrue(NSApp.sendAction(NSSelectorFromString("stopShowingNotesRoot"), to: workspace, from: nil))
-        for _ in 0..<100 where workspace.activeNote === note { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertFalse(workspace.activeNote === note)
-        for _ in 0..<100 where !workspace.quickNotes.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNil(workspace.notesRoot)
-        XCTAssertNil(preferences.string(forKey: "notesRoot"))
-        XCTAssertTrue(workspace.quickNotes.isEmpty)
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "synthetic")
+        let workspace = WorkspaceWindowController(draftsRoot: yearRoot.appendingPathComponent("unassigned_notes"))
+        defer { outside.close(); workspace.close() }
+        workspace.useProjectsRoot(projectsRoot, remember: false)
+        workspace.attach(outside)
+        for _ in 0..<200 where workspace.board == nil || workspace.quickNotes.count != 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(Set(workspace.quickNotes.map { $0.url.lastPathComponent }), Set(["top.md", "call.md", "detail.md"]))
+        XCTAssertFalse(workspace.noteURLs.contains(outside.fileURL!))
+        XCTAssertEqual(workspace.notesCollectionRoot.standardizedFileURL, yearRoot.standardizedFileURL)
     }
 
     func testNativeSaveCarriesKnownAssignmentToTheSavedFileIdentity() async throws {
@@ -258,7 +263,7 @@ final class WorkspaceTests: XCTestCase {
         let store = QuickNotesStore()
         try await store.recordAssignment(in: root, source: note.fileURL!, project: "A project", destination: root.appendingPathComponent("copy.md"))
         let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
-        workspace.useNotesRoot(root, remember: false)
+        workspace.useNotesTree(root)
         for _ in 0..<100 where workspace.quickNotes.first?.assignments.isEmpty != false { try await Task.sleep(for: .milliseconds(10)) }
         workspace.attach(note)
         defer { note.close(); workspace.close() }

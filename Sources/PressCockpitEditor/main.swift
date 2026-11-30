@@ -54,9 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             paths.removeSubrange(index...(index + 1))
         }
         if let index = paths.firstIndex(of: "--notes"), paths.indices.contains(index + 1) {
-            workspace?.useNotesRoot(URL(fileURLWithPath: paths[index + 1]), remember: false)
+            // Retire the old separate-folder override; Quick Notes is scoped to the selected Projects year.
             paths.removeSubrange(index...(index + 1))
-        } else { workspace?.restoreNotesRoot() }
+        }
+        UserDefaults.standard.removeObject(forKey: "notesRoot")
         if let index = paths.firstIndex(of: "--projects"), paths.indices.contains(index + 1) {
             let root = URL(fileURLWithPath: paths[index + 1])
             workspace?.useProjectsRoot(root, remember: false)

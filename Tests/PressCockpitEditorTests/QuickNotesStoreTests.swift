@@ -31,6 +31,27 @@ final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(loaded.notes.allSatisfy { $0.assignments.isEmpty })
         XCTAssertEqual(try Data(contentsOf: created[0].url), Data("first".utf8))
     }
+    func testRecursiveDiscoveryIncludesNestedMarkdownButSkipsDocumentsAndLinks() async throws {
+        let root = try folder(); defer { try? manager.removeItem(at: root) }
+        let nested = root.appendingPathComponent("project/docs/nested/deeper")
+        let documents = root.appendingPathComponent("unassigned_notes/unassigned_docs")
+        let outside = try folder(); defer { try? manager.removeItem(at: outside) }
+        try manager.createDirectory(at: nested, withIntermediateDirectories: true)
+        try manager.createDirectory(at: documents, withIntermediateDirectories: true)
+        try Data("root".utf8).write(to: root.appendingPathComponent("root.md"))
+        let nestedNote = nested.appendingPathComponent("nested.md")
+        try Data("nested".utf8).write(to: nestedNote)
+        try Data("document".utf8).write(to: documents.appendingPathComponent("document.md"))
+        try Data("hidden".utf8).write(to: nested.appendingPathComponent(".hidden.md"))
+        try Data("outside".utf8).write(to: outside.appendingPathComponent("outside.md"))
+        try manager.createSymbolicLink(at: root.appendingPathComponent("linked"), withDestinationURL: outside)
+
+        let store = QuickNotesStore()
+        try await store.recordAssignment(in: root, source: nestedNote, project: "Project", destination: root.appendingPathComponent("project/docs/copy.md"))
+        let loaded = try await store.loadRecursively(in: root)
+        XCTAssertEqual(Set(loaded.notes.map { $0.url.lastPathComponent }), Set(["root.md", "nested.md"]))
+        XCTAssertEqual(loaded.notes.first(where: { $0.url.lastPathComponent == "nested.md" })?.assignments.map(\.project), ["Project"])
+    }
     func testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation() async throws {
         let root = try folder(); defer { try? manager.removeItem(at: root) }
         let store = QuickNotesStore(), draft = try await store.create(in: root)

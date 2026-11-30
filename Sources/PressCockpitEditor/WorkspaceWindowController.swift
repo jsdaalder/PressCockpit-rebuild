@@ -25,7 +25,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private(set) var selectedProject: ProjectFolder?
     private(set) var noteURLs: [URL] = []
     private(set) var quickNotes: [QuickNote] = []
-    private(set) var notesRoot: URL?
+    private var notesTreeOverride: URL?
     private var sourceProject: ProjectFolder?
     private var activeQuickEntry: QuickNote?
     private var savingQuickEntry: QuickNote?
@@ -100,8 +100,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     var displayedPath: URL? { pathControl.url }
     private let newButton = NSButton(title: "New note", target: nil, action: nil)
     private let notesOptionsButton = NSButton(title: "More ▾", target: nil, action: nil)
-    private let notesRootLabel = NSTextField(
-        labelWithString: "Type now. Notes auto-save to unassigned_notes; existing files keep explicit Save.")
     private let filter = NSSegmentedControl(
         labels: ["Recent", "Unassigned"], trackingMode: .selectOne, target: nil, action: nil)
     private let notesTable = NSTableView()
@@ -309,12 +307,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         newButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         notesOptionsButton.target = self
         notesOptionsButton.action = #selector(showNotesOptions(_:))
-        notesRootLabel.font = .systemFont(ofSize: 12)
-        notesRootLabel.lineBreakMode = .byTruncatingMiddle
-        notesRootLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        notesRootLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let notesToolbar = stack([
-            newButton, button("Add document…", #selector(addUnassignedDocument)), notesRootLabel,
+            newButton, button("Add document…", #selector(addUnassignedDocument)), NSView(),
             notesOptionsButton,
         ])
         filter.selectedSegment = 0
@@ -466,49 +460,14 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
     }
-    func useNotesRoot(_ url: URL, remember: Bool = true) {
-        notesRoot = url.standardizedFileURL
-        if remember { preferences.set(url.path, forKey: "notesRoot") }
-        notesRootLabel.stringValue = "Also showing: \(url.path)"
+    func useNotesTree(_ url: URL) {
+        notesTreeOverride = url.standardizedFileURL
         refreshNotes()
     }
-    @objc private func stopShowingNotesRoot() {
-        guard let notesRoot else { return }
-        if let url = activeNote?.fileURL, path(url, isInside: notesRoot) {
-            createFreshCapture { [weak self] allowed in
-                guard let self, allowed else { return }
-                self.finishStoppingNotesRoot()
-            }
-        } else {
-            finishStoppingNotesRoot()
-        }
-    }
-    private func finishStoppingNotesRoot() {
-        notesRoot = nil
-        preferences.removeObject(forKey: "notesRoot")
-        notesRootLabel.stringValue = ""
-        refreshNotes()
-    }
-    func restoreNotesRoot() {
-        if let path = preferences.string(forKey: "notesRoot") {
-            useNotesRoot(URL(fileURLWithPath: path))
-        }
-    }
-    @objc private func chooseNotesFolder() { pickNotesFolder { _ in } }
-    private func pickNotesFolder(_ completion: @escaping (Bool) -> Void) {
-        let panel = NSOpenPanel()
-        panel.title = "Include an existing notes folder"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.beginSheetModal(for: window!) { [weak self] response in
-            guard response == .OK, let url = panel.url else {
-                completion(false)
-                return
-            }
-            self?.useNotesRoot(url)
-            completion(true)
-        }
+    var notesCollectionRoot: URL {
+        if let notesTreeOverride { return notesTreeOverride }
+        if let root { return root.appendingPathComponent(String(year), isDirectory: true).standardizedFileURL }
+        return draftsRoot.deletingLastPathComponent().standardizedFileURL
     }
     private func emptyDraft() -> MarkdownDocument {
         let note = MarkdownDocument()
@@ -530,7 +489,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         guard noteURLs.indices.contains(notesTable.selectedRow) else { return nil }
         let url = noteURLs[notesTable.selectedRow]
         guard quickNotes.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.isFiled }),
-              quickDraftRoot(for: url) != nil || notesRoot?.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL else { return nil }
+              quickDraftRoot(for: url) != nil || path(url, isInside: notesCollectionRoot) else { return nil }
         return url
     }
     func startCapture() {
@@ -557,16 +516,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         trash.isEnabled = selectedTrashURL != nil && !isOpening
         menu.addItem(trash)
         menu.addItem(.separator())
-        if notesRoot != nil {
-            let stop = NSMenuItem(title: "Stop showing included folder", action: #selector(stopShowingNotesRoot), keyEquivalent: "")
-            stop.target = self
-            menu.addItem(stop)
-        }
-        for (title, action) in [("Include folder…", #selector(chooseNotesFolder)), ("Refresh notes", #selector(refreshNotesClicked))] {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
-        }
+        let refresh = NSMenuItem(title: "Refresh notes", action: #selector(refreshNotesClicked), keyEquivalent: "")
+        refresh.target = self
+        menu.addItem(refresh)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
     @objc private func showFileActions(_ sender: NSButton) {
@@ -609,7 +561,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window!) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
-            let roots = quickDraftRoots + [notesRoot].compactMap { $0 }
+            let roots = quickDraftRoots + [notesCollectionRoot]
             let remove: () -> Void = { [weak self, notesStore, url] in
                 guard let self else { return }
                 Task { [weak self, notesStore, url, roots] in
@@ -638,30 +590,23 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         notesGeneration += 1
         let generation = notesGeneration
         let draftRoots = quickDraftRoots
-        let roots = draftRoots + [notesRoot].compactMap { $0 }.filter {
-            !draftRoots.contains($0.standardizedFileURL)
-        }
+        let collectionRoot = notesCollectionRoot
         let createDocsFolder = previousDraftsRoot != nil
-        notesTask = Task { [weak self, notesStore, draftRoots, draftsRoot, createDocsFolder] in
-            var notes: [QuickNote] = [], issues: [String] = []
+        notesTask = Task { [weak self, notesStore, draftRoots, draftsRoot, collectionRoot, createDocsFolder] in
+            var issues: [String] = []
             if createDocsFolder {
                 do { _ = try await notesStore.prepareUnassignedDocsDirectory(in: draftsRoot) }
                 catch { issues.append("Could not prepare unassigned_docs: \(error.localizedDescription)") }
             }
-            for root in roots {
-                do {
-                    let loaded = try await (draftRoots.contains(root.standardizedFileURL) ? notesStore.loadDrafts(root) : notesStore.load(root))
-                    notes.append(contentsOf: loaded.notes)
-                    if let issue = loaded.historyIssue { issues.append(issue) }
-                } catch { issues.append("Could not read \(root.path): \(error.localizedDescription)") }
+            let loaded: QuickNotesList
+            do { loaded = try await notesStore.loadRecursively(in: collectionRoot, metadataRoots: draftRoots) }
+            catch {
+                issues.append("Could not read \(collectionRoot.path): \(error.localizedDescription)")
+                loaded = QuickNotesList(root: collectionRoot, notes: [], historyIssue: nil)
             }
+            if let issue = loaded.historyIssue { issues.append(issue) }
             guard !Task.isCancelled, let self, generation == notesGeneration else { return }
-            var unique: [URL: QuickNote] = [:]
-            for note in notes {
-                let key = note.url.standardizedFileURL
-                if unique[key]?.isFiled != true { unique[key] = note }
-            }
-            quickNotes = unique.values.sorted { $0.modified > $1.modified }
+            quickNotes = loaded.notes
             historyIssue = issues.isEmpty ? nil : issues.joined(separator: " · ")
             if let issue = historyIssue {
                 message.stringValue = issue
@@ -677,7 +622,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private func renderNotes() {
         isRendering = true
         noteURLs = quickNotes.filter { filter.selectedSegment != 1 || $0.assignments.isEmpty }.map(\.url)
-        if let active = activeNote?.fileURL, !isUntouchedCapture,
+        if let active = activeNote?.fileURL, !isUntouchedCapture, path(active, isInside: notesCollectionRoot),
             !noteURLs.contains(where: { $0.standardizedFileURL == active.standardizedFileURL })
         {
             noteURLs.insert(active, at: 0)
@@ -713,6 +658,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         currentDirectory = nil
         if remember { preferences.set(url.path, forKey: "projectsRoot") }
         updateNavigationChrome()
+        refreshNotes()
         observeProjects()
         refreshBoard()
     }
@@ -825,6 +771,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         organisationIssue = nil
         selectedProject = nil
         currentDirectory = nil
+        refreshNotes()
         observeProjects()
         refreshBoard()
     }
@@ -838,14 +785,15 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         loadGeneration += 1
         let generation = loadGeneration
         let year = year
+        let historyRoots = Set(quickDraftRoots + [notesCollectionRoot])
         if !automatically { message.stringValue = "Loading project folders…" }
         newProjectButton.isEnabled = false
-        loadTask = Task { [weak self, store, notesStore, notesRoot] in
+        loadTask = Task { [weak self, store, notesStore, historyRoots] in
             do {
                 let loaded = try await store.load(projectsRoot: root, year: year)
                 guard !Task.isCancelled, let self, generation == loadGeneration else { return }
                 var referenceIssue: String?
-                for notes in quickDraftRoots + [notesRoot].compactMap({ $0 }) {
+                for notes in historyRoots {
                     do { try await notesStore.reconcileProjects(in: notes, board: loaded) }
                     catch { referenceIssue = "Recent references could not be updated: \(error.localizedDescription)" }
                 }
@@ -1480,8 +1428,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         try await note.renameFile(to: filename)
         if activeNote === note, let destination = note.fileURL {
             pendingFilename = nil
-            let root = note.isQuickDraft ? quickDraftRoot(for: note.fileURL) : notesRoot
-            if let root, let loaded = try? await notesStore.load(root) {
+            let root = note.isQuickDraft ? quickDraftRoot(for: note.fileURL) : notesCollectionRoot
+            if let root, let loaded = try? await notesStore.loadRecursively(in: root, metadataRoots: quickDraftRoots) {
                 activeQuickEntry = loaded.notes.first { $0.url.standardizedFileURL == destination.standardizedFileURL }
             }
         }
@@ -1493,7 +1441,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     private func reconcileRename(from source: URL, to destination: URL) async -> Bool {
         var complete = true
-        for root in Set(quickDraftRoots + [notesRoot].compactMap { $0 }) {
+        for root in Set(quickDraftRoots + [notesCollectionRoot]) {
             do { try await notesStore.reconcileRename(in: root, from: source, to: destination) }
             catch let error as CocoaError where error.code == .fileReadNoSuchFile { continue }
             catch {
@@ -1663,7 +1611,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         guard let savedURL = note.fileURL else { return }
         let previous = savingQuickEntry
         let historyRoot = previous?.isFiled == true ? (quickDraftRoot(for: savedURL) ?? draftsRoot)
-            : (quickDraftRoot(for: savedURL) ?? notesRoot)
+            : (quickDraftRoot(for: savedURL) ?? notesCollectionRoot)
         Task { [weak self, notesStore] in
             let identity = try? await notesStore.identity(of: savedURL)
             if let self, self.activeNote === note {
@@ -1671,9 +1619,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 self.refreshCurrentNoteVisit()
             }
             do {
-                if let historyRoot {
-                    try await notesStore.reconcileSave(in: historyRoot, previous: previous, savedURL: savedURL)
-                }
+                try await notesStore.reconcileSave(in: historyRoot, previous: previous, savedURL: savedURL)
             } catch {
                 self?.message.stringValue =
                     "Note saved; assignment history could not be updated: \(error.localizedDescription)"
@@ -1747,7 +1693,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 let name = source?.lastPathComponent ?? NoteFilename.suggested(for: String(decoding: snapshot, as: UTF8.self))
                 let destination = try await store.copyNote(snapshot, named: name, to: project)
                 do {
-                    if let root = note.isQuickDraft ? quickDraftRoot(for: source) : notesRoot, let source {
+                    if let root = note.isQuickDraft ? quickDraftRoot(for: source) : notesCollectionRoot, let source {
                         try await notesStore.recordAssignment(in: root, source: source, project: project.name, destination: destination)
                     }
                     message.stringValue = "Saved to \(destination.path). The original remains open; edits to each file are independent."
