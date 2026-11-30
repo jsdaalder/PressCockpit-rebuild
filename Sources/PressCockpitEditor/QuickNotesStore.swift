@@ -151,38 +151,66 @@ actor QuickNotesStore {
         return QuickNotesList(root: root, notes: notes, historyIssue: issue)
     }
 
-    func loadRecursively(in requestedRoot: URL, metadataRoots: [URL] = []) throws -> QuickNotesList {
+    func loadRecursively(
+        in requestedRoot: URL,
+        metadataRoots: [URL] = [],
+        progress: (@MainActor @Sendable (QuickNotesList) -> Void)? = nil
+    ) async throws -> QuickNotesList {
         try directory(requestedRoot)
         let root = canonicalFileURL(requestedRoot)
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]
-        guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else {
-            throw error("Could not enumerate the Quick Notes folder.")
-        }
-        var folders = [root]
-        while let url = enumerator.nextObject() as? URL {
-            try Task.checkCancellation()
-            let values = try url.resourceValues(forKeys: keys)
-            guard values.isSymbolicLink != true, values.isAliasFile != true else {
-                enumerator.skipDescendants()
-                continue
+        var notes: [QuickNote] = [], issues: [String] = []
+        func snapshot() -> QuickNotesList {
+            let sorted = notes.sorted {
+                $0.modified == $1.modified
+                    ? $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
+                    : $0.modified > $1.modified
             }
-            if values.isDirectory == true {
-                if url.lastPathComponent == "unassigned_docs" {
-                    enumerator.skipDescendants()
-                } else {
-                    folders.append(url)
-                }
-            }
+            return QuickNotesList(root: root, notes: sorted,
+                                  historyIssue: issues.isEmpty ? nil : issues.joined(separator: " · "))
         }
 
-        var notes: [QuickNote] = [], issues: [String] = []
-        for folder in folders {
+        // Traverse one directory at a time. Foundation's recursive URL enumerator can
+        // stall in provider-backed folders; shallow listings let us publish prior work.
+        var folders = [root]
+        var visited = Set<URL>()
+        var folderIndex = 0
+        while folderIndex < folders.count {
             try Task.checkCancellation()
+            let folder = folders[folderIndex]
+            folderIndex += 1
+            let folderID = canonicalFileURL(folder).standardizedFileURL
+            guard visited.insert(folderID).inserted else { continue }
+
             do {
                 let loaded = try load(folder)
-                notes.append(contentsOf: loaded.notes)
+                notes.append(contentsOf: loaded.notes.filter { isInside($0.url, root: root) })
                 if let issue = loaded.historyIssue { issues.append(issue) }
-            } catch { issues.append("Could not read \(folder.path): \(error.localizedDescription)") }
+            } catch { issues.append("Could not read a Quick Notes folder: \(error.localizedDescription)") }
+            await progress?(snapshot())
+
+            let children: [URL]
+            do {
+                children = try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys),
+                                                           options: [.skipsHiddenFiles])
+            }
+            catch {
+                issues.append("Could not inspect a Quick Notes folder: \(error.localizedDescription)")
+                await progress?(snapshot())
+                continue
+            }
+
+            let directories = children.filter { child in
+                guard let values = try? child.resourceValues(forKeys: keys),
+                      values.isDirectory == true, values.isSymbolicLink != true,
+                      values.isAliasFile != true, child.lastPathComponent != "unassigned_docs" else { return false }
+                return true
+            }.sorted {
+                if $0.lastPathComponent == "unassigned_notes" { return true }
+                if $1.lastPathComponent == "unassigned_notes" { return false }
+                return $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+            }
+            folders.append(contentsOf: directories)
         }
 
         if let history = try? read(root) {
@@ -216,7 +244,9 @@ actor QuickNotesStore {
                 ? $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
                 : $0.modified > $1.modified
         }
-        return QuickNotesList(root: root, notes: sorted, historyIssue: issues.isEmpty ? nil : issues.joined(separator: " · "))
+        let result = QuickNotesList(root: root, notes: sorted, historyIssue: issues.isEmpty ? nil : issues.joined(separator: " · "))
+        await progress?(result)
+        return result
     }
 
     private func isInside(_ candidate: URL, root: URL) -> Bool {

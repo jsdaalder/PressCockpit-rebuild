@@ -496,7 +496,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         guard activeNote == nil, !isOpening else { return }
         attach(emptyDraft())
         recordWorkspaceVisit()
-        refreshNotes()
+        if root == nil { refreshNotes() }
     }
     @objc func newNote() {
         createFreshCapture { _ in }
@@ -599,7 +599,16 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 catch { issues.append("Could not prepare unassigned_docs: \(error.localizedDescription)") }
             }
             let loaded: QuickNotesList
-            do { loaded = try await notesStore.loadRecursively(in: collectionRoot, metadataRoots: draftRoots) }
+            do {
+                loaded = try await notesStore.loadRecursively(in: collectionRoot, metadataRoots: draftRoots) { [weak self] partial in
+                    guard let self, generation == notesGeneration, !Task.isCancelled else { return }
+                    if quickNotes.map(\.url) != partial.notes.map(\.url) {
+                        quickNotes = partial.notes
+                        renderNotes()
+                    }
+                    if let issue = partial.historyIssue { historyIssue = issue }
+                }
+            }
             catch {
                 issues.append("Could not read \(collectionRoot.path): \(error.localizedDescription)")
                 loaded = QuickNotesList(root: collectionRoot, notes: [], historyIssue: nil)
@@ -658,7 +667,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         currentDirectory = nil
         if remember { preferences.set(url.path, forKey: "projectsRoot") }
         updateNavigationChrome()
-        refreshNotes()
         observeProjects()
         refreshBoard()
     }
@@ -771,7 +779,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         organisationIssue = nil
         selectedProject = nil
         currentDirectory = nil
-        refreshNotes()
         observeProjects()
         refreshBoard()
     }
@@ -792,12 +799,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             do {
                 let loaded = try await store.load(projectsRoot: root, year: year)
                 guard !Task.isCancelled, let self, generation == loadGeneration else { return }
-                var referenceIssue: String?
-                for notes in historyRoots {
-                    do { try await notesStore.reconcileProjects(in: notes, board: loaded) }
-                    catch { referenceIssue = "Recent references could not be updated: \(error.localizedDescription)" }
-                }
-                guard !Task.isCancelled, generation == loadGeneration else { return }
                 loadTask = nil
                 let changed = board?.projects != loaded.projects || board?.yearID != loaded.yearID || board?.years != loaded.years
                 board = loaded
@@ -818,14 +819,23 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                     }
                     sourceProject = updated
                 }
-                if !automatically || changed || organisationIssue != nil || referenceIssue != nil || observationIssue != nil || loaded.metadataIssue != nil {
+                if !automatically || changed || organisationIssue != nil || observationIssue != nil || loaded.metadataIssue != nil {
                     message.stringValue =
-                        organisationIssue ?? referenceIssue ?? observationIssue ?? loaded.metadataIssue ?? ""
+                        organisationIssue ?? observationIssue ?? loaded.metadataIssue ?? ""
                 }
                 renderBoard()
                 updateContext()
                 loadFiles()
-                refreshNotes()
+                Task { [weak self, notesStore, historyRoots, loaded] in
+                    var referenceIssue: String?
+                    for notes in historyRoots {
+                        do { try await notesStore.reconcileProjects(in: notes, board: loaded) }
+                        catch { referenceIssue = "Recent references could not be updated: \(error.localizedDescription)" }
+                    }
+                    guard let self, generation == loadGeneration else { return }
+                    if let referenceIssue { message.stringValue = referenceIssue }
+                    refreshNotes()
+                }
                 if offerOrganisation, page == .projects, window?.isVisible == true {
                     if loaded.needsOrganisation { showOrganisationPreview() }
                     else { offerOrganisation = false }

@@ -2,6 +2,18 @@ import XCTest
 @testable import PressCockpitEditor
 
 final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
+    private final class ProgressRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [[String]] = []
+        @MainActor func record(_ list: QuickNotesList) {
+            lock.lock(); defer { lock.unlock() }
+            entries.append(list.notes.map { $0.url.lastPathComponent }.sorted())
+        }
+        func snapshot() -> [[String]] {
+            lock.lock(); defer { lock.unlock() }
+            return entries
+        }
+    }
     private let manager = FileManager.default
     private func folder() throws -> URL {
         let root = manager.temporaryDirectory.appendingPathComponent("presscockpit-notes-test-\(UUID())")
@@ -48,9 +60,11 @@ final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
 
         let store = QuickNotesStore()
         try await store.recordAssignment(in: root, source: nestedNote, project: "Project", destination: root.appendingPathComponent("project/docs/copy.md"))
-        let loaded = try await store.loadRecursively(in: root)
+        let progress = ProgressRecorder()
+        let loaded = try await store.loadRecursively(in: root) { progress.record($0) }
         XCTAssertEqual(Set(loaded.notes.map { $0.url.lastPathComponent }), Set(["root.md", "nested.md"]))
         XCTAssertEqual(loaded.notes.first(where: { $0.url.lastPathComponent == "nested.md" })?.assignments.map(\.project), ["Project"])
+        XCTAssertEqual(progress.snapshot().first, ["root.md"])
     }
     func testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation() async throws {
         let root = try folder(); defer { try? manager.removeItem(at: root) }
