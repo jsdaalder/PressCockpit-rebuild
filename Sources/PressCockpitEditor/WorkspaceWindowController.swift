@@ -412,7 +412,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             folderToolbar.addArrangedSubview(view)
         }
         folderToolbar.spacing = 10
-        configure(filesTable, label: "Project folder contents", rowHeight: 32)
+        configure(filesTable, label: "Project folder contents", rowHeight: 48)
+        filesTable.gridStyleMask = [.solidHorizontalGridLineMask]
+        filesTable.gridColor = .separatorColor
+        filesTable.intercellSpacing = NSSize(width: 0, height: 1)
         filesScroll.documentView = filesTable
         filesScroll.hasVerticalScroller = true
         filesScroll.autohidesScrollers = true
@@ -1792,25 +1795,69 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             labels.spacing = 2
             fillWidths(labels)
             if tableView === filesTable {
+                let icon = NSImageView()
+                icon.identifier = NSUserInterfaceItemIdentifier("file-icon")
+                icon.imageScaling = .scaleProportionallyDown
+                icon.setContentHuggingPriority(.required, for: .horizontal)
+                icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+                let kind = NSTextField(labelWithString: "")
+                kind.identifier = NSUserInterfaceItemIdentifier("file-kind")
+                kind.font = .systemFont(ofSize: 11)
+                kind.textColor = .secondaryLabelColor
+                kind.alignment = .right
+                kind.widthAnchor.constraint(equalToConstant: 86).isActive = true
+                let open = button("Open in Notes", #selector(openProjectMarkdown(_:)))
+                open.identifier = NSUserInterfaceItemIdentifier("open-note")
+                open.controlSize = .small
                 let rename = button("Rename…", #selector(renameProjectFile(_:)))
                 rename.identifier = NSUserInterfaceItemIdentifier("rename")
-                let row = stack([labels, rename])
+                rename.controlSize = .small
+                let row = stack([icon, labels, kind, open, rename])
+                row.spacing = 12
                 labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
-                pin(row, in: cell, inset: 4)
-            } else { pin(labels, in: cell, inset: 4) }
+                pin(row, in: cell, inset: 8)
+            } else {
+                pin(labels, in: cell, inset: 4)
+            }
             labels.distribution = .gravityAreas
         }
         if tableView === filesTable {
-            cell.textField?.stringValue = (files[row].isDirectory ? "▸ " : "") + files[row].name
-            cell.toolTip = files[row].url.path
-            func findRename(_ view: NSView) -> NSButton? {
-                if let button = view as? NSButton, button.identifier?.rawValue == "rename" { return button }
-                return view.subviews.compactMap(findRename).first
+            let file = files[row]
+            cell.textField?.stringValue = file.name
+            cell.toolTip = file.url.path
+            func find(_ name: String, in view: NSView) -> NSView? {
+                if view.identifier?.rawValue == name { return view }
+                for child in view.subviews {
+                    if let found = find(name, in: child) { return found }
+                }
+                return nil
             }
-            if let rename = findRename(cell) {
+            let markdown = !file.isDirectory && ["md", "markdown"].contains(file.url.pathExtension.lowercased())
+            let ext = file.url.pathExtension.lowercased()
+            let kind: String
+            if file.isDirectory { kind = "Folder" }
+            else if markdown { kind = "Markdown" }
+            else if ext == "pdf" { kind = "PDF" }
+            else if ["doc", "docx", "rtf"].contains(ext) { kind = "Document" }
+            else if ["xls", "xlsx", "csv"].contains(ext) { kind = "Spreadsheet" }
+            else if ["png", "jpg", "jpeg", "gif", "heic"].contains(ext) { kind = "Image" }
+            else { kind = ext.isEmpty ? "File" : ext.uppercased() }
+            if let kindLabel = find("file-kind", in: cell) as? NSTextField { kindLabel.stringValue = kind }
+            if let icon = find("file-icon", in: cell) as? NSImageView {
+                let symbol = file.isDirectory ? "folder.fill" : (markdown ? "doc.text.fill" : "doc.fill")
+                icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: kind)
+                icon.contentTintColor = file.isDirectory ? .controlAccentColor : .secondaryLabelColor
+                icon.setAccessibilityLabel(kind)
+            }
+            if let open = find("open-note", in: cell) as? NSButton {
+                open.tag = row
+                open.isHidden = !markdown
+                open.setAccessibilityLabel("Open \(file.name) in Quick Notes")
+            }
+            if let rename = find("rename", in: cell) as? NSButton {
                 rename.tag = row
-                rename.isHidden = files[row].isDirectory || !["md", "markdown"].contains(files[row].url.pathExtension.lowercased())
-                rename.setAccessibilityLabel("Rename " + files[row].name)
+                rename.isHidden = !markdown
+                rename.setAccessibilityLabel("Rename " + file.name)
             }
         } else {
             let url = noteURLs[row]
@@ -1848,15 +1895,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if entry.isDirectory {
                 browseDirectory(entry.url)
             } else if ["md", "markdown"].contains(entry.url.pathExtension.lowercased()) {
-                Task { [weak self, store] in
-                    do {
-                        let url = try await store.markdownFile(entry.url, in: project)
-                        self?.openNote(url, project: project)
-                    } catch {
-                        self?.message.stringValue =
-                            "Could not open project note: \(error.localizedDescription)"
-                    }
-                }
+                openProjectMarkdown(entry, in: project)
             }
             return
         }
@@ -1872,6 +1911,20 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 activeNote?.fileURL?.standardizedFileURL == noteURLs[row].standardizedFileURL
                 ? sourceProject : nil
             openNote(url, project: context) { [weak self] _ in self?.selectActiveRow() }
+        }
+    }
+    @objc private func openProjectMarkdown(_ sender: NSButton) {
+        guard files.indices.contains(sender.tag), let project = selectedProject else { return }
+        openProjectMarkdown(files[sender.tag], in: project)
+    }
+    private func openProjectMarkdown(_ file: ProjectFile, in project: ProjectFolder) {
+        Task { [weak self, store] in
+            do {
+                let url = try await store.markdownFile(file.url, in: project)
+                self?.openNote(url, project: project)
+            } catch {
+                self?.message.stringValue = "Could not open project note: \(error.localizedDescription)"
+            }
         }
     }
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
