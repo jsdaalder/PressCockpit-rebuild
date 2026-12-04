@@ -560,6 +560,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         recordWorkspaceVisit()
         if root == nil { refreshNotes() }
     }
+    func focusNoteSearch() {
+        showPage(.notes)
+        if !noteListIsVisible { toggleNoteList() }
+        window?.makeFirstResponder(noteSearchField)
+    }
     @objc func newNote() {
         createFreshCapture { _ in }
     }
@@ -1085,6 +1090,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             projectTables[cards] = projects
             cards.reloadData()
             let menu = NSMenu()
+            let open = NSMenuItem(title: "Open project", action: #selector(openCard(_:)), keyEquivalent: "")
+            open.target = self
+            open.representedObject = column.rawValue
+            menu.addItem(open)
             let item = NSMenuItem(
                 title: "Open in Finder", action: #selector(openCardInFinder(_:)), keyEquivalent: "")
             item.target = self
@@ -1479,11 +1488,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     @objc private func moveCard(_ sender: NSMenuItem) {
         guard let names = sender.representedObject as? [String], names.count == 2,
               let column = ProjectColumn(rawValue: names[1]),
-              let table = projectTables.keys.first(where: { $0.identifier?.rawValue == names[0] }),
-              let projects = projectTables[table] else { return }
-        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
-        guard projects.indices.contains(row) else { return }
-        move(projects[row], to: column)
+              let project = projectCardForMenu(inColumn: names[0]) else { return }
+        move(project, to: column)
     }
     @objc private func moveProject() {
         if let project = selectedProject,
@@ -1508,13 +1514,21 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     @objc private func openProjectInFinder() {
         if let project = selectedProject { NSWorkspace.shared.open(project.url) }
     }
+    @objc private func openCard(_ sender: NSMenuItem) {
+        guard let column = sender.representedObject as? String,
+              let project = projectCardForMenu(inColumn: column) else { return }
+        selectProject(project)
+    }
     @objc private func openCardInFinder(_ sender: NSMenuItem) {
-        if let column = sender.representedObject as? String,
-            let table = projectTables.keys.first(where: { $0.identifier?.rawValue == column }),
-            let projects = projectTables[table], projects.indices.contains(table.clickedRow)
-        {
-            NSWorkspace.shared.open(projects[table.clickedRow].url)
-        }
+        guard let column = sender.representedObject as? String,
+              let project = projectCardForMenu(inColumn: column) else { return }
+        NSWorkspace.shared.open(project.url)
+    }
+    private func projectCardForMenu(inColumn column: String) -> ProjectFolder? {
+        guard let table = projectTables.keys.first(where: { $0.identifier?.rawValue == column }),
+              let projects = projectTables[table] else { return nil }
+        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+        return projects.indices.contains(row) ? projects[row] : nil
     }
     @objc func chooseNote() {
         let panel = NSOpenPanel()

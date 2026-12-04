@@ -86,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func newQuickNote(_ sender: Any?) { workspace?.present(); workspace?.newNote() }
 
+    @objc func findNotes(_ sender: Any?) { workspace?.focusNoteSearch() }
+
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 }
 
@@ -124,7 +126,8 @@ func makeMenus() {
         ("Cut", #selector(NSText.cut(_:)), "x"),
         ("Copy", #selector(NSText.copy(_:)), "c"),
         ("Paste", #selector(NSText.paste(_:)), "v"),
-        ("Select All", #selector(NSText.selectAll(_:)), "a")
+        ("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ("Find Notes", #selector(AppDelegate.findNotes(_:)), "f")
     ])
     submenu("View", [("Toggle Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f")])
     NSApp.mainMenu = menu
