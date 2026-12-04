@@ -345,7 +345,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteSearchField.target = self
         noteSearchField.action = #selector(searchNotesChanged)
         noteSearchField.delegate = self
-        configure(notesTable, label: "Quick Notes and open file", rowHeight: 58)
+        configure(notesTable, label: "Quick Notes list", rowHeight: 58)
         let noteListContent = NSView()
         pin(scroll(notesTable), in: noteListContent)
         noteListEmptyState.alignment = .center
@@ -376,7 +376,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteLabel.font = .systemFont(ofSize: 12)
         noteLabel.lineBreakMode = .byTruncatingMiddle
         noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        noteLabel.setAccessibilityLabel("Open note path")
+        noteLabel.setAccessibilityLabel("Note status and location")
         fileActionsButton.target = self
         fileActionsButton.action = #selector(showFileActions(_:))
         fileActionsButton.setAccessibilityLabel("More note actions")
