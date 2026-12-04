@@ -11,7 +11,7 @@ private final class CloseDecision: NSObject {
 }
 
 @MainActor
-final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSSplitViewDelegate {
     enum Page { case notes, projects }
     private static let projectDrag = NSPasteboard.PasteboardType("nl.presscockpit.project")
     let draftsRoot: URL
@@ -24,6 +24,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private(set) var board: ProjectBoard?
     private(set) var selectedProject: ProjectFolder?
     private(set) var noteURLs: [URL] = []
+    private var displayedNoteURLs: [URL] = []
     private(set) var quickNotes: [QuickNote] = []
     private var notesTreeOverride: URL?
     private var sourceProject: ProjectFolder?
@@ -64,6 +65,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let notesPage = NSView(), projectsPage = NSView()
     private let notesNav = WorkspaceNavigationButton(title: "Quick Notes", target: nil, action: nil)
     private let projectsNav = WorkspaceNavigationButton(title: "Projects", target: nil, action: nil)
+    private let notesSplitView = NSSplitView()
+    private var noteListIsVisible = true
+    private var noteListWidth: CGFloat = 235
     private let backButton = NSButton(), forwardButton = NSButton()
     private let breadcrumb = NSTextField(labelWithString: "Quick Notes")
     private let pathControl = NSPathControl()
@@ -102,13 +106,16 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let notesOptionsButton = NSButton(title: "More ▾", target: nil, action: nil)
     private let filter = NSSegmentedControl(
         labels: ["Recent", "Unassigned"], trackingMode: .selectOne, target: nil, action: nil)
+    private let noteSearchField = NSSearchField()
+    private let noteListEmptyState = NSTextField(labelWithString: "")
     private let notesTable = NSTableView()
     private let noteLabel = NSTextField(labelWithString: "Open a Markdown note to start writing")
     private let copyButton = NSButton(title: "Assign to project…", target: nil, action: nil)
     private let fileActionsButton = NSButton(title: "More ▾", target: nil, action: nil)
     private let returnButton = NSButton(title: "Open project", target: nil, action: nil)
     private let filenameField = NSTextField()
-    private let renameButton = NSButton(title: "Rename", target: nil, action: nil)
+    private let filenameRow = NSStackView()
+    private let noteActionsHeader = NSStackView()
     private let editorContainer = NSView()
     private let yearPicker = NSPopUpButton()
     private let columnsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -124,7 +131,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let filesTable = NSTableView(), filesScroll = NSScrollView()
     private var projectTables: [NSTableView: [ProjectFolder]] = [:]
     var activeNote: MarkdownDocument? { document as? MarkdownDocument }
-
     init(draftsRoot requestedDraftsRoot: URL? = nil,
          preferences: UserDefaults = .standard) {
         let fileManager = FileManager.default
@@ -148,6 +154,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/PressCockpit Rebuild/Drafts").standardizedFileURL
             : nil
         self.preferences = preferences
+        noteListIsVisible = !preferences.bool(forKey: "quickNotesListHidden")
+        if preferences.double(forKey: "quickNotesListWidth") > 0 {
+            noteListWidth = CGFloat(preferences.double(forKey: "quickNotesListWidth"))
+        }
         hiddenColumns = Set((preferences.stringArray(forKey: "hiddenProjectColumns") ?? []).compactMap { ProjectColumn(folderName: $0) })
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1380, height: 860),
@@ -160,6 +170,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         window.setFrameAutosaveName("PressCockpitTwoPages")
         super.init(window: window)
         buildInterface()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.notesSplitView.setPosition(self.noteListIsVisible ? self.noteListWidth : 0, ofDividerAt: 0)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(workspaceClosed),
             name: NSWindow.willCloseNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(reconcileFinder),
@@ -174,6 +188,15 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let control = NSButton(title: title, target: self, action: action)
         control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         return control
+    }
+    private func configureNoteActionButton(_ control: NSButton, prominent: Bool = false) {
+        control.controlSize = .regular
+        control.bezelStyle = .rounded
+        control.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        if prominent {
+            control.bezelColor = WorkspaceAppearance.orange
+            control.contentTintColor = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
+        }
     }
     private func stack(_ views: [NSView], vertical: Bool = false) -> NSStackView {
         let result = NSStackView(views: views)
@@ -305,51 +328,87 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         newButton.target = self
         newButton.action = #selector(newNote)
         newButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        newButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        newButton.imagePosition = .imageLeading
+        configureNoteActionButton(newButton, prominent: true)
         notesOptionsButton.target = self
         notesOptionsButton.action = #selector(showNotesOptions(_:))
-        let notesToolbar = stack([
-            newButton, button("Add document…", #selector(addUnassignedDocument)), NSView(),
-            notesOptionsButton,
-        ])
+        notesOptionsButton.setAccessibilityLabel("More Quick Notes actions")
+        configureNoteActionButton(notesOptionsButton)
+        let notesToolbar = stack([NSView(), notesOptionsButton, newButton])
         filter.selectedSegment = 0
         filter.target = self
         filter.action = #selector(filterChanged)
         filter.setAccessibilityLabel("Quick Notes list filter")
+        noteSearchField.placeholderString = "Search notes"
+        noteSearchField.setAccessibilityLabel("Search Quick Notes by filename or folder")
+        noteSearchField.target = self
+        noteSearchField.action = #selector(searchNotesChanged)
+        noteSearchField.delegate = self
         configure(notesTable, label: "Quick Notes and open file", rowHeight: 58)
-        let sidebar = stack([filter, scroll(notesTable)], vertical: true)
+        let noteListContent = NSView()
+        pin(scroll(notesTable), in: noteListContent)
+        noteListEmptyState.alignment = .center
+        noteListEmptyState.textColor = .secondaryLabelColor
+        noteListEmptyState.font = .systemFont(ofSize: 13)
+        noteListEmptyState.isHidden = true
+        noteListEmptyState.translatesAutoresizingMaskIntoConstraints = false
+        noteListContent.addSubview(noteListEmptyState)
+        NSLayoutConstraint.activate([
+            noteListEmptyState.centerXAnchor.constraint(equalTo: noteListContent.centerXAnchor),
+            noteListEmptyState.centerYAnchor.constraint(equalTo: noteListContent.centerYAnchor),
+            noteListEmptyState.leadingAnchor.constraint(greaterThanOrEqualTo: noteListContent.leadingAnchor, constant: 12),
+            noteListEmptyState.trailingAnchor.constraint(lessThanOrEqualTo: noteListContent.trailingAnchor, constant: -12),
+        ])
+        let sidebar = stack([filter, noteSearchField, noteListContent], vertical: true)
+        filter.setContentHuggingPriority(.defaultLow, for: .horizontal)
         fillWidths(sidebar)
-        sidebar.widthAnchor.constraint(equalToConstant: 235).isActive = true
+        sidebar.setCustomSpacing(8, after: noteSearchField)
         copyButton.target = self
         copyButton.action = #selector(copyCurrentNote)
+        configureNoteActionButton(copyButton, prominent: true)
         returnButton.target = self
         returnButton.action = #selector(returnToProject)
+        returnButton.isBordered = false
+        returnButton.controlSize = .small
+        returnButton.contentTintColor = .secondaryLabelColor
+        returnButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         noteLabel.font = .systemFont(ofSize: 12)
         noteLabel.lineBreakMode = .byTruncatingMiddle
         noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         noteLabel.setAccessibilityLabel("Open note path")
         fileActionsButton.target = self
         fileActionsButton.action = #selector(showFileActions(_:))
-        fileActionsButton.toolTip = "Open this note in Finder or the macOS default Markdown editor."
+        fileActionsButton.setAccessibilityLabel("More note actions")
+        fileActionsButton.toolTip = "Rename this note or open it in Finder or the macOS default Markdown editor."
+        configureNoteActionButton(fileActionsButton)
         filenameField.placeholderString = "Filename from first line when assigning"
         filenameField.setAccessibilityLabel("Note filename")
+        filenameField.controlSize = .regular
         filenameField.identifier = NSUserInterfaceItemIdentifier("note-filename")
         filenameField.delegate = self
         filenameField.target = self
         filenameField.action = #selector(renameCurrentNote)
-        renameButton.target = self
-        renameButton.action = #selector(renameCurrentNote)
-        let filenameRow = stack([filenameField, renameButton])
+        filenameField.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        filenameRow.addArrangedSubview(filenameField)
         filenameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let editorHeader = stack([copyButton, fileActionsButton, NSView()])
-        let writing = stack([editorHeader, filenameRow, noteLabel, returnButton, editorContainer], vertical: true)
+        noteActionsHeader.addArrangedSubview(copyButton)
+        noteActionsHeader.addArrangedSubview(fileActionsButton)
+        noteActionsHeader.addArrangedSubview(NSView())
+        noteActionsHeader.addArrangedSubview(returnButton)
+        noteActionsHeader.spacing = 8
+        let writing = stack([noteActionsHeader, filenameRow, noteLabel, editorContainer], vertical: true)
         editorContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        for view in [editorHeader, filenameRow, noteLabel, editorContainer] {
+        for view in [noteActionsHeader, filenameRow, noteLabel, editorContainer] {
             view.widthAnchor.constraint(equalTo: writing.widthAnchor).isActive = true
         }
-        let split = stack([sidebar, writing])
-        sidebar.heightAnchor.constraint(equalTo: split.heightAnchor).isActive = true
-        writing.heightAnchor.constraint(equalTo: split.heightAnchor).isActive = true
-        let notesContent = stack([notesToolbar, split], vertical: true)
+        notesSplitView.isVertical = true
+        notesSplitView.dividerStyle = .thin
+        notesSplitView.delegate = self
+        notesSplitView.addArrangedSubview(sidebar)
+        notesSplitView.addArrangedSubview(writing)
+        notesSplitView.setHoldingPriority(.defaultLow, forSubviewAt: 0)
+        let notesContent = stack([notesToolbar, notesSplitView], vertical: true)
         fillWidths(notesContent)
         pin(notesContent, in: notesPage)
 
@@ -489,8 +548,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         return quickDraftRoots.first { $0.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL }
     }
     private var selectedTrashURL: URL? {
-        guard noteURLs.indices.contains(notesTable.selectedRow) else { return nil }
-        let url = noteURLs[notesTable.selectedRow]
+        guard displayedNoteURLs.indices.contains(notesTable.selectedRow) else { return nil }
+        let url = displayedNoteURLs[notesTable.selectedRow]
         guard quickNotes.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.isFiled }),
               quickDraftRoot(for: url) != nil || path(url, isInside: notesCollectionRoot) else { return nil }
         return url
@@ -510,26 +569,76 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         isOpening = true
         switchDocument(emptyDraft(), alreadyOpen: false, project: nil, identity: nil, completion: completion)
     }
-    @objc private func filterChanged() { renderNotes(); updateNavigationChrome() }
+    @objc private func filterChanged() {
+        noteSearchField.stringValue = ""
+        renderNotes()
+        updateNavigationChrome()
+    }
+    @objc private func searchNotesChanged() { renderNotes() }
     @objc private func refreshNotesClicked() { refreshNotes() }
     @objc private func showNotesOptions(_ sender: NSButton) {
         let menu = NSMenu()
+        let addDocument = NSMenuItem(title: "Add document…", action: #selector(addUnassignedDocument), keyEquivalent: "")
+        addDocument.target = self
+        menu.addItem(addDocument)
+        let refresh = NSMenuItem(title: "Refresh notes", action: #selector(refreshNotesClicked), keyEquivalent: "")
+        refresh.target = self
+        menu.addItem(refresh)
+        menu.addItem(.separator())
         let trash = NSMenuItem(title: "Move selected note to Trash…", action: #selector(deleteSelectedNote), keyEquivalent: "")
         trash.target = self
         trash.isEnabled = selectedTrashURL != nil && !isOpening
         menu.addItem(trash)
         menu.addItem(.separator())
-        let refresh = NSMenuItem(title: "Refresh notes", action: #selector(refreshNotesClicked), keyEquivalent: "")
-        refresh.target = self
-        menu.addItem(refresh)
+        let toggleList = NSMenuItem(
+            title: noteListIsVisible ? "Hide note list" : "Show note list",
+            action: #selector(toggleNoteList), keyEquivalent: "")
+        toggleList.target = self
+        menu.addItem(toggleList)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+    }
+    @objc private func toggleNoteList() {
+        if noteListIsVisible {
+            if let pane = notesSplitView.arrangedSubviews.first, pane.frame.width > 0 {
+                noteListWidth = pane.frame.width
+            }
+            noteListIsVisible = false
+            preferences.set(true, forKey: "quickNotesListHidden")
+            notesSplitView.setPosition(0, ofDividerAt: 0)
+        } else {
+            noteListIsVisible = true
+            preferences.set(false, forKey: "quickNotesListHidden")
+            notesSplitView.setPosition(noteListWidth, ofDividerAt: 0)
+        }
+    }
+    func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat,
+                   ofSubviewAt dividerIndex: Int) -> CGFloat {
+        guard splitView === notesSplitView, dividerIndex == 0 else { return proposedMinimumPosition }
+        return noteListIsVisible ? 190 : 0
+    }
+    func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat,
+                   ofSubviewAt dividerIndex: Int) -> CGFloat {
+        guard splitView === notesSplitView, dividerIndex == 0 else { return proposedMaximumPosition }
+        return min(proposedMaximumPosition, splitView.bounds.width - 420)
+    }
+    func splitView(_ splitView: NSSplitView, canCollapseSubview subview: NSView) -> Bool {
+        splitView === notesSplitView && subview === notesSplitView.arrangedSubviews.first
+    }
+    func splitViewDidResizeSubviews(_ notification: Notification) {
+        guard let splitView = notification.object as? NSSplitView,
+              splitView === notesSplitView, noteListIsVisible,
+              let pane = notesSplitView.arrangedSubviews.first, pane.frame.width > 0 else { return }
+        noteListWidth = pane.frame.width
+        preferences.set(Double(noteListWidth), forKey: "quickNotesListWidth")
     }
     @objc private func showFileActions(_ sender: NSButton) {
         let menu = NSMenu()
-        for (title, action) in [("Open in external editor", #selector(openExternalEditor)), ("Open in Finder", #selector(revealNote))] {
+        for (title, action) in [("Rename…", #selector(renameCurrentNote)),
+                                ("Open in external editor", #selector(openExternalEditor)),
+                                ("Open in Finder", #selector(revealNote))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
-            item.isEnabled = fileActionsButton.isEnabled
+            item.isEnabled = title == "Rename…" ? filenameField.isEnabled : fileActionsButton.isEnabled
             menu.addItem(item)
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
@@ -625,6 +734,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 filter.selectedSegment = 0
             }
             filter.setEnabled(historyIssue == nil, forSegment: 1)
+            notesTask = nil
             activeQuickEntry = quickNotes.first {
                 $0.url.standardizedFileURL == activeNote?.fileURL?.standardizedFileURL
             }
@@ -639,6 +749,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         {
             noteURLs.insert(active, at: 0)
         }
+        let query = noteSearchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        displayedNoteURLs = query.isEmpty
+            ? noteURLs
+            : noteURLs.filter { $0.path.localizedCaseInsensitiveContains(query) }
+        noteListEmptyState.stringValue = "No notes match this search."
+        noteListEmptyState.isHidden = query.isEmpty || !displayedNoteURLs.isEmpty || notesTask != nil || historyIssue != nil
         notesTable.reloadData()
         isRendering = false
         selectActiveRow()
@@ -647,7 +763,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         isRendering = true
         defer { isRendering = false }
         if let url = activeNote?.fileURL, !isUntouchedCapture,
-            let row = noteURLs.firstIndex(where: { $0.standardizedFileURL == url.standardizedFileURL })
+            let row = displayedNoteURLs.firstIndex(where: { $0.standardizedFileURL == url.standardizedFileURL })
         {
             notesTable.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             notesTable.scrollRowToVisible(row)
@@ -1119,14 +1235,18 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         projectContext.isHidden = selectedProject == nil
         folderToolbar.isHidden = selectedProject == nil
         filesScroll.isHidden = selectedProject == nil
+        noteActionsHeader.isHidden = isUntouchedCapture
+        filenameRow.isHidden = isUntouchedCapture
         copyButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isCopying && !isOpening
         fileActionsButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
         filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
-        renameButton.isEnabled = filenameField.isEnabled
         if filenameField.currentEditor() == nil, pendingFilename == nil {
             filenameField.stringValue = activeNote?.fileURL.map { NoteFilename.isTemporary($0) ? "" : $0.lastPathComponent } ?? ""
         }
-        returnButton.isHidden = activeNoteProjectContext() == nil
+        let projectContext = activeNoteProjectContext()
+        returnButton.isHidden = projectContext == nil
+        returnButton.title = projectContext.map { "Open project · \($0.0.name)" } ?? "Open project"
+        returnButton.toolTip = projectContext?.0.url.path
         if isUntouchedCapture {
             noteLabel.stringValue = "New note · start typing; drafts save automatically"
         } else {
@@ -1424,7 +1544,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         }
     }
     func controlTextDidChange(_ notification: Notification) {
-        if notification.object as? NSTextField === filenameField { pendingFilename = filenameField.stringValue }
+        guard let field = notification.object as? NSTextField else { return }
+        if field === noteSearchField {
+            renderNotes()
+        } else if field === filenameField {
+            pendingFilename = filenameField.stringValue
+        }
     }
     @objc private func renameCurrentNote() {
         guard let note = activeNote, !isOpening else { return }
@@ -1757,7 +1882,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         throw CocoaError(.fileWriteFileExists)
     }
     func numberOfRows(in tableView: NSTableView) -> Int {
-        if tableView === notesTable { return noteURLs.count }
+        if tableView === notesTable { return displayedNoteURLs.count }
         if tableView === filesTable { return files.count }
         return projectTables[tableView]?.count ?? 0
     }
@@ -1860,7 +1985,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 rename.setAccessibilityLabel("Rename " + file.name)
             }
         } else {
-            let url = noteURLs[row]
+            let url = displayedNoteURLs[row]
             cell.textField?.stringValue = url.lastPathComponent
             cell.toolTip = url.path
             let item = quickNotes.first { $0.url.standardizedFileURL == url.standardizedFileURL }
@@ -1900,15 +2025,15 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             return
         }
         let row = notesTable.selectedRow
-        if noteURLs.indices.contains(row) {
-            let url = noteURLs[row]
+        if displayedNoteURLs.indices.contains(row) {
+            let url = displayedNoteURLs[row]
             if let issue = quickNotes.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL })?.availabilityIssue {
                 message.stringValue = "Could not open filed note: " + issue
                 selectActiveRow()
                 return
             }
             let context =
-                activeNote?.fileURL?.standardizedFileURL == noteURLs[row].standardizedFileURL
+                activeNote?.fileURL?.standardizedFileURL == displayedNoteURLs[row].standardizedFileURL
                 ? sourceProject : nil
             openNote(url, project: context) { [weak self] _ in self?.selectActiveRow() }
         }
