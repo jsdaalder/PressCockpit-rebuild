@@ -405,6 +405,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         notesSplitView.isVertical = true
         notesSplitView.dividerStyle = .thin
         notesSplitView.delegate = self
+        notesSplitView.setAccessibilityLabel("Quick Notes list and editor")
         notesSplitView.addArrangedSubview(sidebar)
         notesSplitView.addArrangedSubview(writing)
         notesSplitView.setHoldingPriority(.defaultLow, forSubviewAt: 0)
