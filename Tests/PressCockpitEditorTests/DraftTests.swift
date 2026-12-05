@@ -204,12 +204,11 @@ final class DraftTests: XCTestCase {
         let root = try root(); defer { try? FileManager.default.removeItem(at: root) }
         let previous = root.appendingPathComponent("previous.md")
         try Data("previous call".utf8).write(to: previous)
-        let workspace = WorkspaceWindowController(draftsRoot: root)
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
         workspace.startCapture()
         let blank = try XCTUnwrap(workspace.activeNote)
         defer { blank.close(); workspace.close() }
         insert("new call now", in: blank)
-        workspace.useNotesTree(root.appendingPathComponent("missing"))
         try await waitUntil { workspace.quickNotes.contains(where: { $0.url.standardizedFileURL == previous.standardizedFileURL }) }
         XCTAssertTrue(workspace.activeNote === blank)
         XCTAssertEqual(blank.textView?.string, "new call now")

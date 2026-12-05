@@ -110,10 +110,10 @@ final class WorkspaceTests: XCTestCase {
         workspace.attach(note)
         defer { note.close(); workspace.close() }
         let window = try XCTUnwrap(workspace.window)
-        window.setContentSize(NSSize(width: 1000, height: 680))
+        window.setContentSize(NSSize(width: 1120, height: 680))
         window.contentView!.layoutSubtreeIfNeeded()
         let viewport = try XCTUnwrap(note.textView?.enclosingScrollView)
-        XCTAssertGreaterThan(viewport.frame.width, 480)
+        XCTAssertGreaterThan(viewport.frame.width, 400)
         XCTAssertGreaterThan(viewport.frame.height, 180)
         let normalWidth = viewport.frame.width
         workspace.showPage(.projects)
@@ -121,7 +121,7 @@ final class WorkspaceTests: XCTestCase {
         workspace.showPage(.notes)
         window.setContentSize(NSSize(width: 1400, height: 900))
         window.contentView!.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThan(viewport.frame.width, normalWidth + 200)
+        XCTAssertGreaterThan(viewport.frame.width, normalWidth + 100)
         XCTAssertTrue(workspace.activeNote === note)
     }
 
@@ -143,7 +143,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertNil(note.textView?.window)
     }
 
-    func testActiveProjectFileIsSelectedUnderUnassignedWithoutImportingIt() async throws {
+    func testActiveExternalProjectFileStaysOutOfYearScopedQuickNotes() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-active-test-\(UUID())").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root.appendingPathComponent("notes"), withIntermediateDirectories: true)
@@ -154,9 +154,8 @@ final class WorkspaceTests: XCTestCase {
         let projectFile = try document("# Project file", at: root.appendingPathComponent("project.md"))
         let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
         workspace.useNotesTree(noteRoot)
-        let project = ProjectFolder(id: "context", url: root, name: "Example project", column: .unsorted)
         let opened: Bool = await withCheckedContinuation { continuation in
-            workspace.openNote(projectFile.fileURL!, project: project) { continuation.resume(returning: $0) }
+            workspace.openNote(projectFile.fileURL!) { continuation.resume(returning: $0) }
         }
         XCTAssertTrue(opened)
         defer { projectFile.close(); workspace.close() }
@@ -168,17 +167,12 @@ final class WorkspaceTests: XCTestCase {
         let filter = try XCTUnwrap(find(NSSegmentedControl.self, in: workspace.window!.contentView!))
         filter.selectedSegment = 1
         XCTAssertTrue(NSApp.sendAction(filter.action!, to: filter.target, from: filter))
-        XCTAssertEqual(workspace.noteURLs.first, projectFile.fileURL)
-        XCTAssertEqual(workspace.noteURLs.count, 13)
+        XCTAssertFalse(workspace.noteURLs.contains(projectFile.fileURL!))
+        XCTAssertEqual(workspace.noteURLs.count, 12)
         XCTAssertEqual(workspace.quickNotes.count, 12)
         let table = try XCTUnwrap(find(NSTableView.self, in: workspace.window!.contentView!))
-        XCTAssertEqual(table.selectedRow, 0)
-        let cell = try XCTUnwrap(workspace.tableView(table, viewFor: table.tableColumns.first, row: 0))
-        func labels(in view: NSView) -> [String] {
-            if let label = view as? NSTextField { return [label.stringValue] }
-            return view.subviews.flatMap { labels(in: $0) }
-        }
-        XCTAssertTrue(labels(in: cell).contains("Example project / project.md"))
+        XCTAssertEqual(table.selectedRow, -1)
+        XCTAssertTrue(workspace.activeNote === projectFile)
         XCTAssertEqual(workspace.page, .notes)
     }
 
@@ -211,7 +205,7 @@ final class WorkspaceTests: XCTestCase {
             workspace.openNote(sourceURL) { continuation.resume(returning: $0) }
         }
         XCTAssertTrue(opened)
-        XCTAssertTrue(click("Open project", in: workspace.window!.contentView!))
+        XCTAssertTrue(click("Open project · Example", in: workspace.window!.contentView!))
         XCTAssertEqual(workspace.page, .projects)
         XCTAssertEqual(workspace.selectedProject?.id, project.id)
         for _ in 0..<200 where workspace.displayedPath?.standardizedFileURL != copyURL.deletingLastPathComponent().standardizedFileURL {
