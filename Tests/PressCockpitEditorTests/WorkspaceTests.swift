@@ -26,6 +26,16 @@ final class WorkspaceTests: XCTestCase {
         if let button = view as? NSButton, button.title == title { button.performClick(nil); return true }
         return view.subviews.contains { click(title, in: $0) }
     }
+    private func view(_ identifier: String, in root: NSView) -> NSView? {
+        if root.identifier?.rawValue == identifier { return root }
+        return root.subviews.compactMap { view(identifier, in: $0) }.first
+    }
+    private func buttons(titled title: String, in root: NSView) -> [NSButton] {
+        var result: [NSButton] = []
+        if let button = root as? NSButton, button.title == title { result.append(button) }
+        for subview in root.subviews { result += buttons(titled: title, in: subview) }
+        return result
+    }
     private func waitForNewProject(in view: NSView) async throws {
         func enabled(_ view: NSView) -> Bool {
             if let button = view as? NSButton, button.title == "New project…" { return button.isEnabled }
@@ -123,6 +133,51 @@ final class WorkspaceTests: XCTestCase {
         window.contentView!.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(viewport.frame.width, normalWidth + 100)
         XCTAssertTrue(workspace.activeNote === note)
+    }
+
+    func testQuickNoteControlsStayInPlaceAndMoreCombinesListAndFileActions() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-fr017-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
+        workspace.startCapture()
+        defer { workspace.activeNote?.close(); workspace.close() }
+        for _ in 0..<200 where workspace.activeNote == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let content = try XCTUnwrap(workspace.window?.contentView)
+        let area = try XCTUnwrap(view("note-control-area", in: content))
+        let assign = try XCTUnwrap(view("assign-note", in: content) as? NSButton)
+        let filenameRow = try XCTUnwrap(view("note-filename-row", in: content))
+        let rename = try XCTUnwrap(view("rename-note", in: content) as? NSButton)
+        let more = try XCTUnwrap(view("quick-notes-more", in: content) as? NSButton)
+        content.layoutSubtreeIfNeeded()
+        let untouchedHeight = area.frame.height
+        XCTAssertEqual(untouchedHeight, 66, accuracy: 1)
+        XCTAssertTrue(assign.isHidden)
+        XCTAssertFalse(assign.isEnabled)
+        XCTAssertTrue(filenameRow.isHidden)
+        XCTAssertFalse(rename.isEnabled)
+        XCTAssertEqual(buttons(titled: "More ▾", in: content).count, 1)
+        let untouchedMenu = workspace.quickNotesMenu().items.map(\.title)
+        XCTAssertTrue(untouchedMenu.contains("Add document…"))
+        XCTAssertFalse(untouchedMenu.contains("Rename…"))
+        XCTAssertFalse(untouchedMenu.contains("Open in Finder"))
+
+        let editorFrame = try XCTUnwrap(workspace.activeNote?.textView?.enclosingScrollView).frame
+        insert("A first line", in: try XCTUnwrap(workspace.activeNote))
+        for _ in 0..<200 where assign.isHidden { try await Task.sleep(for: .milliseconds(10)) }
+        content.layoutSubtreeIfNeeded()
+        XCTAssertFalse(assign.isHidden)
+        XCTAssertTrue(assign.isEnabled)
+        XCTAssertFalse(filenameRow.isHidden)
+        XCTAssertTrue(rename.isEnabled)
+        XCTAssertEqual(area.frame.height, untouchedHeight, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(workspace.activeNote?.textView?.enclosingScrollView).frame, editorFrame)
+        let activeMenu = workspace.quickNotesMenu().items.map(\.title)
+        XCTAssertTrue(activeMenu.contains("Open in external editor"))
+        XCTAssertTrue(activeMenu.contains("Open in Finder"))
+        XCTAssertFalse(activeMenu.contains("Rename…"))
+        XCTAssertNotNil(more)
     }
 
     func testClosedDocumentIsNotDisplayedWhenShellReopens() throws {

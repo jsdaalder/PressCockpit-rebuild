@@ -171,11 +171,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let notesTable = NSTableView()
     private let noteLabel = NSTextField(labelWithString: "Open a Markdown note to start writing")
     private let copyButton = NSButton(title: "Assign to project…", target: nil, action: nil)
-    private let fileActionsButton = NSButton(title: "More ▾", target: nil, action: nil)
     private let returnButton = NSButton(title: "Open project", target: nil, action: nil)
     private let filenameField = NSTextField()
     private let filenameRow = NSStackView()
+    private let renameButton = NSButton(title: "Rename", target: nil, action: nil)
     private let noteActionsHeader = NSStackView()
+    private let noteControlArea = NSView()
     private let editorContainer = NSView()
     private let yearPicker = NSPopUpButton()
     private let columnsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -404,6 +405,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         notesOptionsButton.target = self
         notesOptionsButton.action = #selector(showNotesOptions(_:))
         notesOptionsButton.setAccessibilityLabel("More Quick Notes actions")
+        notesOptionsButton.identifier = NSUserInterfaceItemIdentifier("quick-notes-more")
         configureNoteActionButton(notesOptionsButton)
         let notesToolbar = stack([NSView(), notesOptionsButton, newButton])
         filter.selectedSegment = 0
@@ -447,11 +449,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteLabel.lineBreakMode = .byTruncatingMiddle
         noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         noteLabel.setAccessibilityLabel("Note save status")
-        fileActionsButton.target = self
-        fileActionsButton.action = #selector(showFileActions(_:))
-        fileActionsButton.setAccessibilityLabel("More note actions")
-        fileActionsButton.toolTip = "Rename this note or open it in Finder or the macOS default Markdown editor."
-        configureNoteActionButton(fileActionsButton)
         filenameField.placeholderString = "Filename from first line when assigning"
         filenameField.setAccessibilityLabel("Note filename")
         filenameField.controlSize = .regular
@@ -461,15 +458,40 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         filenameField.action = #selector(renameCurrentNote)
         filenameField.heightAnchor.constraint(equalToConstant: 28).isActive = true
         filenameRow.addArrangedSubview(filenameField)
+        renameButton.target = self
+        renameButton.action = #selector(renameCurrentNote)
+        renameButton.setAccessibilityLabel("Rename note")
+        renameButton.identifier = NSUserInterfaceItemIdentifier("rename-note")
+        configureNoteActionButton(renameButton)
+        renameButton.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        filenameRow.addArrangedSubview(renameButton)
+        filenameRow.identifier = NSUserInterfaceItemIdentifier("note-filename-row")
+        noteControlArea.identifier = NSUserInterfaceItemIdentifier("note-control-area")
         filenameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         noteActionsHeader.addArrangedSubview(copyButton)
-        noteActionsHeader.addArrangedSubview(fileActionsButton)
+        copyButton.identifier = NSUserInterfaceItemIdentifier("assign-note")
         noteActionsHeader.addArrangedSubview(NSView())
         noteActionsHeader.addArrangedSubview(returnButton)
         noteActionsHeader.spacing = 8
-        let writing = stack([noteActionsHeader, filenameRow, noteLabel, editorContainer], vertical: true)
+        noteControlArea.translatesAutoresizingMaskIntoConstraints = false
+        noteActionsHeader.translatesAutoresizingMaskIntoConstraints = false
+        filenameRow.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            noteControlArea.heightAnchor.constraint(equalToConstant: 66),
+            noteActionsHeader.topAnchor.constraint(equalTo: noteControlArea.topAnchor),
+            noteActionsHeader.leadingAnchor.constraint(equalTo: noteControlArea.leadingAnchor),
+            noteActionsHeader.trailingAnchor.constraint(equalTo: noteControlArea.trailingAnchor),
+            noteActionsHeader.heightAnchor.constraint(equalToConstant: 34),
+            filenameRow.topAnchor.constraint(equalTo: noteActionsHeader.bottomAnchor, constant: 4),
+            filenameRow.leadingAnchor.constraint(equalTo: noteControlArea.leadingAnchor),
+            filenameRow.trailingAnchor.constraint(equalTo: noteControlArea.trailingAnchor),
+            filenameRow.heightAnchor.constraint(equalToConstant: 28),
+        ])
+        noteControlArea.addSubview(noteActionsHeader)
+        noteControlArea.addSubview(filenameRow)
+        let writing = stack([noteControlArea, noteLabel, editorContainer], vertical: true)
         editorContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        for view in [noteActionsHeader, filenameRow, noteLabel, editorContainer] {
+        for view in [noteControlArea, noteLabel, editorContainer] {
             view.widthAnchor.constraint(equalTo: writing.widthAnchor).isActive = true
         }
         notesSplitView.isVertical = true
@@ -663,7 +685,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     @objc private func searchNotesChanged() { renderNotes() }
     @objc private func refreshNotesClicked() { refreshNotes() }
-    @objc private func showNotesOptions(_ sender: NSButton) {
+    func quickNotesMenu() -> NSMenu {
         let menu = NSMenu()
         let addDocument = NSMenuItem(title: "Add document…", action: #selector(addUnassignedDocument), keyEquivalent: "")
         addDocument.target = self
@@ -682,6 +704,20 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             action: #selector(toggleNoteList), keyEquivalent: "")
         toggleList.target = self
         menu.addItem(toggleList)
+        if activeNote != nil && !isUntouchedCapture {
+            menu.addItem(.separator())
+            for (title, action) in [("Open in external editor", #selector(openExternalEditor)),
+                                    ("Open in Finder", #selector(revealNote))] {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.isEnabled = !isOpening
+                menu.addItem(item)
+            }
+        }
+        return menu
+    }
+    @objc private func showNotesOptions(_ sender: NSButton) {
+        let menu = quickNotesMenu()
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
     @objc private func toggleNoteList() {
@@ -717,18 +753,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
               let pane = notesSplitView.arrangedSubviews.first, pane.frame.width > 0 else { return }
         noteListWidth = pane.frame.width
         preferences.set(Double(noteListWidth), forKey: "quickNotesListWidth")
-    }
-    @objc private func showFileActions(_ sender: NSButton) {
-        let menu = NSMenu()
-        for (title, action) in [("Rename…", #selector(renameCurrentNote)),
-                                ("Open in external editor", #selector(openExternalEditor)),
-                                ("Open in Finder", #selector(revealNote))] {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.isEnabled = title == "Rename…" ? filenameField.isEnabled : fileActionsButton.isEnabled
-            menu.addItem(item)
-        }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
     @objc private func addUnassignedDocument() {
         let panel = NSOpenPanel()
@@ -1368,8 +1392,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteActionsHeader.isHidden = isUntouchedCapture
         filenameRow.isHidden = isUntouchedCapture
         copyButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isCopying && !isOpening
-        fileActionsButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
         filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
+        renameButton.isEnabled = filenameField.isEnabled
         if filenameField.currentEditor() == nil, pendingFilename == nil {
             filenameField.stringValue = activeNote?.fileURL.map { NoteFilename.isTemporary($0) ? "" : $0.lastPathComponent } ?? ""
         }
