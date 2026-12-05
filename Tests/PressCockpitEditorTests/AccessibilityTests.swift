@@ -31,7 +31,7 @@ final class AccessibilityTests: XCTestCase {
         let list = try XCTUnwrap(find(NSTableView.self, label: "Quick Notes list", in: body))
         let filter = try XCTUnwrap(find(NSSegmentedControl.self, label: "Quick Notes list filter", in: body))
         let split = try XCTUnwrap(find(NSSplitView.self, label: "Quick Notes list and editor", in: body))
-        _ = try XCTUnwrap(find(NSButton.self, label: "More Quick Notes actions", in: body))
+        _ = try XCTUnwrap(window.toolbar?.items.first { $0.itemIdentifier.rawValue == "more" } as? NSMenuToolbarItem)
 
         XCTAssertEqual(workspace.page, .notes)
         XCTAssertTrue(search.currentEditor() === window.firstResponder)

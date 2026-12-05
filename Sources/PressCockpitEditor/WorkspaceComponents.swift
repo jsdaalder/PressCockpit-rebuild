@@ -153,6 +153,10 @@ final class WorkspaceDocumentHeader: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        identifier = NSUserInterfaceItemIdentifier("note-control-area")
+        filename.identifier = NSUserInterfaceItemIdentifier("note-filename")
+        rename.identifier = NSUserInterfaceItemIdentifier("rename-note")
+        assign.identifier = NSUserInterfaceItemIdentifier("assign-note")
         filename.font = WorkspaceAppearance.Typography.item
         filename.isBezeled = false
         filename.drawsBackground = false
@@ -187,12 +191,14 @@ final class WorkspaceDocumentHeader: NSView {
 
     func update(filename name: String?, projectName: String?, state: DocumentSaveState) {
         let untouched = state == .untouched
-        filename.stringValue = name ?? ""
+        if filename.currentEditor() == nil { filename.stringValue = name ?? "" }
         filename.toolTip = name
         filename.isHidden = untouched
         filename.isEnabled = !untouched
         rename.isHidden = untouched
         rename.isEnabled = !untouched
+        assign.isHidden = untouched
+        assign.isEnabled = !untouched
         newTitle.isHidden = !untouched
         hint.stringValue = untouched ? state.title : ""
         hint.isHidden = !untouched
@@ -250,5 +256,63 @@ final class WorkspaceFeedbackView: NSView {
             action.isHidden = false
         case .loaded: break
         }
+    }
+}
+
+@MainActor
+final class WorkspaceSurface: NSView {
+    let color: NSColor
+    init(_ color: NSColor) {
+        self.color = color
+        super.init(frame: .zero)
+        wantsLayer = true
+        updateColor()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColor()
+    }
+    private func updateColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = color.cgColor }
+    }
+}
+
+@MainActor
+final class ProjectCardCell: NSTableCellView {
+    var isValidProjectDropTarget = false { didSet { needsDisplay = true } }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        let title = NSTextField(wrappingLabelWithString: "")
+        title.font = WorkspaceAppearance.Typography.item
+        title.maximumNumberOfLines = 3
+        title.lineBreakMode = .byWordWrapping
+        textField = title
+        title.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(title)
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: WorkspaceAppearance.Metrics.inset),
+            title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -WorkspaceAppearance.Metrics.inset),
+            title.topAnchor.constraint(equalTo: topAnchor, constant: WorkspaceAppearance.Metrics.inset),
+            title.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -WorkspaceAppearance.Metrics.inset)
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func draw(_ dirtyRect: NSRect) {
+        if isValidProjectDropTarget {
+            let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 4), xRadius: WorkspaceAppearance.Metrics.radius, yRadius: WorkspaceAppearance.Metrics.radius)
+            NSColor.keyboardFocusIndicatorColor.setStroke(); shape.lineWidth = 2; shape.stroke()
+        }
+        super.draw(dirtyRect)
+    }
+}
+
+@MainActor
+final class KanbanScrollView: NSScrollView {
+    var onLayout: (() -> Void)?
+    override func layout() {
+        super.layout()
+        onLayout?()
     }
 }

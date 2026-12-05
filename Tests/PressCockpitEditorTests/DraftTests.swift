@@ -28,14 +28,20 @@ final class DraftTests: XCTestCase {
         note.textView!.breakUndoCoalescing()
         note.undoManager!.endUndoGrouping()
     }
-    private func waitUntil(_ condition: () -> Bool) async throws {
+    private func waitUntil(file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async throws {
         for _ in 0..<200 {
             if condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTFail("State did not settle")
+        XCTFail("State did not settle", file: file, line: line)
+        throw CocoaError(.fileReadUnknown)
     }
     private func click(_ title: String, in view: NSView) -> Bool {
+        if title == "Quick Notes", let table = view as? NSTableView,
+           table.accessibilityLabel() == "Main pages" {
+            table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+            return true
+        }
         if let button = view as? NSButton, button.title == title { button.performClick(nil); return true }
         return view.subviews.contains { click(title, in: $0) }
     }
@@ -55,7 +61,7 @@ final class DraftTests: XCTestCase {
         XCTAssertTrue(workspace.window!.sheets.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: drafts.path))
         XCTAssertTrue(workspace.noteURLs.isEmpty)
-        XCTAssertEqual(workspace.window?.title, "PressCockpit — New note")
+        XCTAssertEqual(workspace.window?.title, "New note")
         XCTAssertFalse(workspace.window!.isRestorable)
         let text = "  # Phone call\n\nCafé e\u{301} 中文 👩🏽‍💻\n\n"
         insert(text, in: note)

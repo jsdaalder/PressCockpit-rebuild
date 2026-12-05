@@ -62,7 +62,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     private func buildView() {
         addButton.target = self; addButton.action = #selector(addFiles)
         addButton.bezelColor = WorkspaceAppearance.orange
-        addButton.contentTintColor = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
+        WorkspaceComponents.setTitle(addButton.title, on: addButton, role: .primary)
         addButton.setAccessibilityLabel("Add files to Docs")
         refreshButton.target = self; refreshButton.action = #selector(refresh)
         refreshButton.setAccessibilityLabel("Refresh Docs")
@@ -90,8 +90,8 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         scroll.autohidesScrollers = true
         emptyState.alignment = .center
         emptyState.textColor = .secondaryLabelColor
-        emptyState.font = .systemFont(ofSize: 13)
-        detail.font = .systemFont(ofSize: 12)
+        emptyState.font = WorkspaceAppearance.Typography.body
+        detail.font = WorkspaceAppearance.Typography.metadata
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingMiddle
         detail.setAccessibilityLabel("Selected Docs file location")
@@ -101,7 +101,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         finderButton.target = self; finderButton.action = #selector(revealSelected)
 
         let toolbar = NSStackView(views: [NSTextField(labelWithString: "Docs"), NSView(), refreshButton, moreButton, addButton])
-        (toolbar.arrangedSubviews.first as? NSTextField)?.font = .boldSystemFont(ofSize: 28)
+        (toolbar.arrangedSubviews.first as? NSTextField)?.font = WorkspaceAppearance.Typography.heading
         toolbar.spacing = 8
         let list = NSView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -249,7 +249,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
             title.lineBreakMode = .byTruncatingMiddle
             subtitle = NSTextField(labelWithString: "")
             subtitle.identifier = NSUserInterfaceItemIdentifier("docs-subtitle")
-            subtitle.font = .systemFont(ofSize: 11)
+            subtitle.font = WorkspaceAppearance.Typography.caption
             subtitle.textColor = .secondaryLabelColor
             subtitle.lineBreakMode = .byTruncatingMiddle
             for subview in [icon, title, subtitle] { subview.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(subview) }

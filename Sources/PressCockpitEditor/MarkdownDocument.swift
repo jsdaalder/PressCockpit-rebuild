@@ -28,9 +28,11 @@ class MarkdownDocument: NSDocument, NSTextViewDelegate, @MainActor NSTextStorage
     private(set) var textView: NSTextView?
     private var statusLabel: NSTextField?
     private var editorBody: NSView?
+    private var editorBottom: NSLayoutConstraint?
     var onFileSaved: (() -> Void)?
     var onFileWillSave: (() -> Void)?
     var onFirstEdit: (() -> Void)?
+    var onSaveStateChanged: (() -> Void)?
     private let draftsStore = QuickNotesStore()
     private var renameTask: Task<Void, any Error>?
     private var draftDelay: Task<Void, Never>?
@@ -88,8 +90,15 @@ class MarkdownDocument: NSDocument, NSTextViewDelegate, @MainActor NSTextStorage
         window.makeFirstResponder(textView)
     }
 
-    func makeEditorView() -> NSView {
-        if let editorBody { return editorBody }
+    func makeEditorView(showsSaveStatus: Bool? = nil) -> NSView {
+        if let editorBody {
+            if let showsSaveStatus {
+                statusLabel?.isHidden = !showsSaveStatus
+                editorBottom?.constant = showsSaveStatus ? -30 : 0
+            }
+            return editorBody
+        }
+        let showsSaveStatus = showsSaveStatus ?? true
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.hasVerticalScroller = true
@@ -110,7 +119,7 @@ class MarkdownDocument: NSDocument, NSTextViewDelegate, @MainActor NSTextStorage
         editor.textContainer?.containerSize = NSSize(width: 936, height: CGFloat.greatestFiniteMagnitude)
         editor.textContainer?.widthTracksTextView = true
         editor.textContainerInset = NSSize(width: 32, height: 28)
-        editor.font = .systemFont(ofSize: 18)
+        editor.font = WorkspaceAppearance.Typography.editor
         editor.textColor = .textColor
         editor.backgroundColor = .textBackgroundColor
         let paragraph = NSMutableParagraphStyle()
@@ -133,21 +142,26 @@ class MarkdownDocument: NSDocument, NSTextViewDelegate, @MainActor NSTextStorage
 
         let status = NSTextField(labelWithString: "Saved")
         status.translatesAutoresizingMaskIntoConstraints = false
-        status.font = .systemFont(ofSize: 12)
+        status.font = WorkspaceAppearance.Typography.metadata
         status.textColor = .secondaryLabelColor
         status.setAccessibilityLabel("Save status")
         statusLabel = status
         let body = NSView()
         body.addSubview(scroll)
         body.addSubview(status)
+        status.isHidden = !showsSaveStatus
+        let bottom = scroll.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: showsSaveStatus ? -30 : 0)
+        editorBottom = bottom
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: body.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: body.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: body.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -8),
-            status.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 24),
-            status.trailingAnchor.constraint(equalTo: body.trailingAnchor, constant: -24),
-            status.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: -10)
+            bottom
+        ])
+        NSLayoutConstraint.activate([
+                status.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 24),
+                status.trailingAnchor.constraint(equalTo: body.trailingAnchor, constant: -24),
+                status.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: -10)
         ])
         editorBody = body
         updateStatus()
@@ -416,11 +430,19 @@ class MarkdownDocument: NSDocument, NSTextViewDelegate, @MainActor NSTextStorage
         updateStatus()
     }
 
+    var saveState: DocumentSaveState {
+        if let error = lastSaveError { return .failed(error.localizedDescription) }
+        if savesInProgress > 0 { return .saving }
+        if isQuickDraft { return needsDraftSave ? .protecting : (hasTextEdits ? .saved : .untouched) }
+        return isDocumentEdited ? .modified : .saved
+    }
     private func updateStatus() {
         if lastSaveError != nil {
             statusLabel?.stringValue = isQuickDraft
                 ? "Could not protect draft — text is still here. Retry ⌘S or use Save As…"
                 : "Could not save — your text is still here. Retry Save or use Save As…"
+        } else if saveState == .untouched {
+            statusLabel?.stringValue = saveState.title
         } else if savesInProgress > 0 {
             statusLabel?.stringValue = "Saving…"
         } else {
@@ -428,5 +450,6 @@ class MarkdownDocument: NSDocument, NSTextViewDelegate, @MainActor NSTextStorage
                 ? (needsDraftSave ? "Protecting draft…" : "Saved automatically · Assign to project… to file this note")
                 : (isDocumentEdited ? "Modified — ⌘S to save" : "Saved")
         }
+        onSaveStateChanged?()
     }
 }

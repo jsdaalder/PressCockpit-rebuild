@@ -87,6 +87,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func newQuickNote(_ sender: Any?) { workspace?.present(); workspace?.newNote() }
 
     @objc func findNotes(_ sender: Any?) { workspace?.focusNoteSearch() }
+    @objc func goBack(_ sender: Any?) { workspace?.goBack() }
+    @objc func goForward(_ sender: Any?) { workspace?.goForward() }
+    @objc func toggleSidebar(_ sender: Any?) { workspace?.toggleSidebar() }
+    @objc func changeLocation(_ sender: Any?) { workspace?.changeLocation() }
+    @objc func newProject(_ sender: Any?) { workspace?.newProjectFromMenu() }
 
     @objc func paste(_ sender: Any?) {
         guard let workspace else { return }
@@ -106,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let workspace else { return false }
+        if menuItem.action == #selector(goBack(_:)) { return workspace.canGoBack }
+        if menuItem.action == #selector(goForward(_:)) { return workspace.canGoForward }
         if menuItem.action == #selector(undo(_:)) {
             return workspace.page == .projects ? workspace.canUndoProjectChange : workspace.canUndoActiveNote
         }
@@ -134,7 +141,12 @@ func makeMenus() {
                 action == #selector(AppDelegate.findNotes(_:)) ||
                 action == #selector(AppDelegate.undo(_:)) ||
                 action == #selector(AppDelegate.redo(_:)) ||
-                action == #selector(AppDelegate.paste(_:)) {
+                action == #selector(AppDelegate.paste(_:)) ||
+                action == #selector(AppDelegate.goBack(_:)) ||
+                action == #selector(AppDelegate.goForward(_:)) ||
+                action == #selector(AppDelegate.toggleSidebar(_:)) ||
+                action == #selector(AppDelegate.changeLocation(_:)) ||
+                action == #selector(AppDelegate.newProject(_:)) {
                 item.target = NSApp.delegate
             }
             if label == "Save As…" { item.keyEquivalentModifierMask = [.command, .shift] }
@@ -152,6 +164,8 @@ func makeMenus() {
     ])
     submenu("File", [
         ("New note", #selector(AppDelegate.newQuickNote(_:)), "n"),
+        ("New project…", #selector(AppDelegate.newProject(_:)), ""),
+        ("Change Projects location…", #selector(AppDelegate.changeLocation(_:)), ""),
         ("Open…", #selector(AppDelegate.openWorkspaceNote(_:)), "o"),
         ("Save", #selector(NSDocument.save(_:)), "s"),
         ("Save As…", #selector(NSDocument.saveAs(_:)), "s"),
@@ -167,7 +181,12 @@ func makeMenus() {
         ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ("Find Notes", #selector(AppDelegate.findNotes(_:)), "f")
     ])
-    submenu("View", [("Toggle Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f")])
+    submenu("View", [
+        ("Back", #selector(AppDelegate.goBack(_:)), "["),
+        ("Forward", #selector(AppDelegate.goForward(_:)), "]"),
+        ("Toggle Sidebar", #selector(AppDelegate.toggleSidebar(_:)), ""),
+        ("Toggle Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f")
+    ])
     NSApp.mainMenu = menu
 }
 

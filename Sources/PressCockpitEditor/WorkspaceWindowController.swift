@@ -36,7 +36,7 @@ final class ProjectCardTableView: NSTableView {
 }
 
 @MainActor
-final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSSplitViewDelegate {
+final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSSplitViewDelegate, NSToolbarDelegate, NSToolbarItemValidation, NSMenuItemValidation {
     enum Page { case notes, projects, docs }
     private static let projectDrag = NSPasteboard.PasteboardType("nl.presscockpit.project")
     let draftsRoot: URL
@@ -101,14 +101,25 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let projectMoveUndoButton = NSButton(title: "Undo move", target: nil, action: nil)
     private let notesPage = NSView(), projectsPage = NSView()
     private let docsPage = NSView()
-    private let notesNav = WorkspaceNavigationButton(title: "Quick Notes", target: nil, action: nil)
-    private let projectsNav = WorkspaceNavigationButton(title: "Projects", target: nil, action: nil)
-    private let docsNav = WorkspaceNavigationButton(title: "Docs", target: nil, action: nil)
+    private let shell = NSSplitViewController()
+    private let navigation = NSTableView()
+    private let toolbar = NSToolbar(identifier: "PressCockpitWorkspace")
+    private let documentHeader = WorkspaceDocumentHeader()
+    private var copyButton: NSButton { documentHeader.assign }
+    private var returnButton: NSButton { documentHeader.project }
+    private var filenameField: NSTextField { documentHeader.filename }
+    private var renameButton: NSButton { documentHeader.rename }
+    private let notesScope = WorkspaceComponents.label("Notes", metadata: true)
+    private let notesFeedback = WorkspaceFeedbackView()
+    private let projectsFeedback = WorkspaceFeedbackView()
+    private var notesLoadingRoot: URL?
+    private var notesLoadState: WorkspaceLoadState = .loaded(count: 0)
+    private var projectsLoadState: WorkspaceLoadState = .loaded(count: 0)
     private var docsController: DocsPageController!
     private let notesSplitView = NSSplitView()
     private var noteListIsVisible = true
-    private var noteListWidth: CGFloat = 235
-    private let backButton = NSButton(), forwardButton = NSButton()
+    private var noteListWidth: CGFloat = 280
+    private var isRestoringNoteLayout = true
     private let breadcrumb = NSTextField(labelWithString: "Quick Notes")
     private let pathControl = NSPathControl()
     private let changeLocationButton = NSButton(title: "Change location…", target: nil, action: nil)
@@ -125,11 +136,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private struct WorkspaceVisit {
         let page: Page
         let noteURL: URL?
-        let noteIdentity: String?
+        var noteIdentity: String?
         let isFreshCapture: Bool
         let projectHistoryIndex: Int?
         let docsItemID: String?
         let docsFilterIndex: Int?
+        var noteProject: ProjectFolder? = nil
     }
     private var projectHistory: [ProjectLocation] = []
     private var projectHistoryIndex = -1
@@ -140,12 +152,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private var activeNoteIdentity: String?
     private var locationGeneration = 0
     var canGoBack: Bool {
-        (page == .projects ? projectHistoryIndex > 0 : workspaceHistoryIndex > 0)
+        (workspaceHistoryIndex > 0)
             && !isNavigatingWorkspace && !isNavigatingProjects
     }
     var canGoForward: Bool {
-        (page == .projects ? projectHistoryIndex + 1 < projectHistory.count
-                           : workspaceHistoryIndex + 1 < workspaceHistory.count)
+        (workspaceHistoryIndex + 1 < workspaceHistory.count)
             && !isNavigatingWorkspace && !isNavigatingProjects
     }
     private func projectChangeIsApplicable(redo: Bool) -> Bool {
@@ -168,20 +179,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     var canRedoActiveNote: Bool { activeNote?.undoManager?.canRedo ?? false }
     var displayedPath: URL? { pathControl.url }
     private let newButton = NSButton(title: "New note", target: nil, action: nil)
-    private let notesOptionsButton = NSButton(title: "More ▾", target: nil, action: nil)
     private let filter = NSSegmentedControl(
         labels: ["Recent", "Unassigned"], trackingMode: .selectOne, target: nil, action: nil)
     private let noteSearchField = NSSearchField()
     private let noteListEmptyState = NSTextField(labelWithString: "")
     private let notesTable = NSTableView()
-    private let noteLabel = NSTextField(labelWithString: "Open a Markdown note to start writing")
-    private let copyButton = NSButton(title: "Assign to project…", target: nil, action: nil)
-    private let returnButton = NSButton(title: "Open project", target: nil, action: nil)
-    private let filenameField = NSTextField()
-    private let filenameRow = NSStackView()
-    private let renameButton = NSButton(title: "Rename", target: nil, action: nil)
-    private let noteActionsHeader = NSStackView()
-    private let noteControlArea = NSView()
     private let editorContainer = NSView()
     private let yearPicker = NSPopUpButton()
     private let columnsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -243,7 +245,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         buildInterface()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.window?.contentView?.layoutSubtreeIfNeeded()
             self.notesSplitView.setPosition(self.noteListIsVisible ? self.noteListWidth : 0, ofDividerAt: 0)
+            self.isRestoringNoteLayout = false
         }
         NotificationCenter.default.addObserver(self, selector: #selector(workspaceClosed),
             name: NSWindow.willCloseNotification, object: window)
@@ -252,30 +256,36 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func windowTitle(forDocumentDisplayName name: String) -> String {
-        if isUntouchedCapture { return "PressCockpit — New note" }
-        return activeNote?.isQuickDraft == true ? "PressCockpit — Quick draft" : "PressCockpit — \(name)"
+        switch page {
+        case .notes: return isUntouchedCapture ? "New note" : name
+        case .projects: return selectedProject?.name ?? "Projects · \(year)"
+        case .docs: return "Docs · \(year)"
+        }
+    }
+    private func selectNavigationRow() {
+        let rendering = isRendering; isRendering = true
+        navigation.selectRowIndexes(IndexSet(integer: page == .projects ? 0 : (page == .notes ? 1 : 2)), byExtendingSelection: false)
+        isRendering = rendering
+    }
+    private func updateDocumentHeader() {
+        let context = activeNoteProjectContext()
+        documentHeader.update(filename: pendingFilename ?? activeNote?.fileURL?.lastPathComponent,
+                              projectName: context?.0.name,
+                              state: isUntouchedCapture ? .untouched : (activeNote?.saveState ?? .untouched))
+        copyButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isCopying && !isOpening
+        filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
+        renameButton.isEnabled = filenameField.isEnabled
+        returnButton.toolTip = context?.0.url.path
+        notesScope.stringValue = "Notes in \(year)"
     }
     private func button(_ title: String, _ action: Selector) -> NSButton {
-        let control = NSButton(title: title, target: self, action: action)
-        control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        return control
-    }
-    private func configureNoteActionButton(_ control: NSButton, prominent: Bool = false) {
-        control.controlSize = .regular
-        control.bezelStyle = .rounded
-        let height = control.heightAnchor.constraint(equalToConstant: 34)
-        height.priority = NSLayoutConstraint.Priority(999)
-        height.isActive = true
-        if prominent {
-            control.bezelColor = WorkspaceAppearance.orange
-            control.contentTintColor = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
-        }
+        WorkspaceComponents.button(title, target: self, action: action)
     }
     private func stack(_ views: [NSView], vertical: Bool = false) -> NSStackView {
         let result = NSStackView(views: views)
         result.orientation = vertical ? .vertical : .horizontal
         result.alignment = vertical ? .leading : .centerY
-        result.spacing = 10
+        result.spacing = WorkspaceAppearance.Metrics.gap
         result.distribution = .fill
         return result
     }
@@ -310,298 +320,218 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         return view
     }
     private func buildInterface() {
-        notesNav.setButtonType(.pushOnPushOff)
-        projectsNav.setButtonType(.pushOnPushOff)
-        docsNav.setButtonType(.pushOnPushOff)
-        notesNav.target = self
-        notesNav.action = #selector(notesClicked)
-        projectsNav.target = self
-        projectsNav.action = #selector(projectsClicked)
-        docsNav.target = self
-        docsNav.action = #selector(docsClicked)
-        for (control, symbol) in [(notesNav, "square.and.pencil"), (projectsNav, "rectangle.split.3x1"),
-                                  (docsNav, "doc.on.doc")] {
-            control.isBordered = false
-            control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            control.imagePosition = .imageLeading
-            control.alignment = .left
-            control.font = .systemFont(ofSize: 13, weight: .medium)
-            control.contentTintColor = .labelColor
-            control.heightAnchor.constraint(equalToConstant: 40).isActive = true
-        }
-        let brand = NSTextField(labelWithString: "PRESSCOCKPIT")
-        brand.font = .systemFont(ofSize: 15, weight: .heavy)
-        let accent = WorkspaceSurface(WorkspaceAppearance.orange)
-        accent.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        accent.heightAnchor.constraint(equalToConstant: 3).isActive = true
-        let nav = stack([brand, accent, projectsNav, notesNav, docsNav], vertical: true)
-        nav.setCustomSpacing(26, after: accent)
-        nav.spacing = 8
-        for control in [notesNav, projectsNav, docsNav] { control.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true }
-        let navContainer = WorkspaceSurface(WorkspaceAppearance.paper)
-        nav.translatesAutoresizingMaskIntoConstraints = false
-        navContainer.addSubview(nav)
-        NSLayoutConstraint.activate([
-            nav.topAnchor.constraint(equalTo: navContainer.topAnchor, constant: 28),
-            nav.leadingAnchor.constraint(equalTo: navContainer.leadingAnchor, constant: 14),
-            nav.trailingAnchor.constraint(equalTo: navContainer.trailingAnchor, constant: -14),
-        ])
-        navContainer.widthAnchor.constraint(equalToConstant: 164).isActive = true
+        window?.contentViewController = shell
+        window?.toolbarStyle = .unified
+        let sidebar = NSViewController()
+        let material = NSVisualEffectView()
+        material.material = .sidebar; material.blendingMode = .behindWindow
+        sidebar.view = material
+        configure(navigation, label: "Main pages", rowHeight: 36)
+        navigation.style = .sourceList
+        navigation.backgroundColor = .clear
+        let brand = WorkspaceComponents.label("PressCockpit")
+        brand.font = WorkspaceAppearance.Typography.item
+        let navScroll = scroll(navigation); navScroll.drawsBackground = false
+        let nav = stack([brand, navScroll], vertical: true)
+        nav.spacing = WorkspaceAppearance.Metrics.section
+        fillWidths(nav)
+        pin(nav, in: material, inset: WorkspaceAppearance.Metrics.inset)
+        let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.minimumThickness = 150; sidebarItem.maximumThickness = 260
+        sidebarItem.canCollapse = true
+        shell.addSplitViewItem(sidebarItem)
         let pages = NSView()
-        pin(notesPage, in: pages)
-        pin(projectsPage, in: pages)
-        pin(docsPage, in: pages)
+        pin(notesPage, in: pages); pin(projectsPage, in: pages); pin(docsPage, in: pages)
         pin(docsController.view, in: docsPage)
-        for (control, symbol, label, action) in [
-            (backButton, "chevron.left", "Back", #selector(goBack)),
-            (forwardButton, "chevron.right", "Forward", #selector(goForward)),
-        ] {
-            control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-            control.title = ""
-            control.isBordered = false
-            control.target = self; control.action = action
-            control.setAccessibilityLabel(label)
-            control.toolTip = label + " through recently visited pages, notes, and folders"
-            control.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        }
-        breadcrumb.font = .systemFont(ofSize: 12)
-        breadcrumb.textColor = .secondaryLabelColor
-        breadcrumb.lineBreakMode = .byTruncatingMiddle
-        breadcrumb.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let header = stack([backButton, forwardButton, breadcrumb, NSView()])
-        header.spacing = 6
-        let headerContainer = NSView()
-        pin(header, in: headerContainer, inset: 14)
-        pathControl.pathStyle = .standard
-        pathControl.isEditable = false
-        pathControl.placeholderString = "Choose a Projects folder"
+        let pageContainer = NSView()
+        pin(pages, in: pageContainer, inset: WorkspaceAppearance.Metrics.page)
+        pathControl.pathStyle = .standard; pathControl.isEditable = false
         pathControl.target = self; pathControl.action = #selector(pathClicked)
         pathControl.setAccessibilityLabel("Current folder path")
         pathControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        changeLocationButton.target = self; changeLocationButton.action = #selector(chooseRoot)
-        changeLocationButton.controlSize = .small
-        let footer = stack([pathControl, changeLocationButton])
-        let footerContainer = WorkspaceSurface(WorkspaceAppearance.paper)
-        footerContainer.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        pin(footer, in: footerContainer, inset: 9)
         pathControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let pageContainer = NSView()
-        pin(pages, in: pageContainer, inset: 22)
-        pageContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 350).isActive = true
-        message.font = .systemFont(ofSize: 12)
+        changeLocationButton.target = self; changeLocationButton.action = #selector(chooseRoot)
+        let footer = stack([pathControl, changeLocationButton])
+        footer.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        message.font = WorkspaceAppearance.Typography.metadata
         message.textColor = .secondaryLabelColor
         message.setAccessibilityLabel("Workspace status")
-        let statusRow = stack([message, projectMoveUndoButton])
-        statusRow.alignment = .centerY
-        statusRow.spacing = 8
         message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        projectMoveUndoButton.title = "Undo move"
-        projectMoveUndoButton.target = self
-        projectMoveUndoButton.action = #selector(undoProjectChangeAction)
-        projectMoveUndoButton.controlSize = .small
-        projectMoveUndoButton.isHidden = true
-        let statusContainer = NSView()
-        pin(statusRow, in: statusContainer, inset: 8)
-        let right = stack([headerContainer, pageContainer, statusContainer, footerContainer], vertical: true)
-        right.spacing = 0
-        fillWidths(right)
-        let content = stack([navContainer, right])
-        content.spacing = 0
-        right.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -164).isActive = true
-        right.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        right.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        navContainer.heightAnchor.constraint(equalTo: content.heightAnchor).isActive = true
-        right.heightAnchor.constraint(equalTo: content.heightAnchor).isActive = true
-        pin(content, in: window!.contentView!)
-
-        newButton.target = self
-        newButton.action = #selector(newNote)
-        newButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        newButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        newButton.imagePosition = .imageLeading
-        configureNoteActionButton(newButton, prominent: true)
-        notesOptionsButton.target = self
-        notesOptionsButton.action = #selector(showNotesOptions(_:))
-        notesOptionsButton.setAccessibilityLabel("More Quick Notes actions")
-        notesOptionsButton.identifier = NSUserInterfaceItemIdentifier("quick-notes-more")
-        configureNoteActionButton(notesOptionsButton)
-        let notesToolbar = stack([NSView(), notesOptionsButton, newButton])
-        filter.selectedSegment = 0
-        filter.target = self
-        filter.action = #selector(filterChanged)
+        let statusContainer = NSView(); pin(message, in: statusContainer, inset: WorkspaceAppearance.Metrics.gap)
+        let right = stack([pageContainer, statusContainer, footer], vertical: true)
+        right.spacing = 0; fillWidths(right)
+        let content = NSViewController(); content.view = right
+        shell.addSplitViewItem(NSSplitViewItem(viewController: content))
+        shell.splitView.setPosition(180, ofDividerAt: 0)
+        toolbar.delegate = self; toolbar.allowsUserCustomization = false
+        toolbar.displayMode = .iconOnly; toolbar.sizeMode = .small
+        window?.toolbar = toolbar
+        for control in [newButton, newProjectButton, changeLocationButton, organiseButton,
+                        categorySettingsButton, renameProjectButton, finderButton, upButton,
+                        projectMoveUndoButton, yearPicker, columnPicker, columnsMenu] {
+            control.heightAnchor.constraint(greaterThanOrEqualToConstant: WorkspaceAppearance.Metrics.control).isActive = true
+        }
+        for control in [newButton, newProjectButton] {
+            control.bezelStyle = .rounded; control.bezelColor = WorkspaceAppearance.orange
+            WorkspaceComponents.setTitle(control.title, on: control, role: .primary)
+        }
+        newButton.target = self; newButton.action = #selector(newNote)
+        newProjectButton.target = self; newProjectButton.action = #selector(newProjectClicked)
+        filter.selectedSegment = 0; filter.target = self; filter.action = #selector(filterChanged)
         filter.setAccessibilityLabel("Quick Notes list filter")
-        noteSearchField.placeholderString = "Search notes"
+        noteSearchField.placeholderString = "Search filenames or folders"
         noteSearchField.setAccessibilityLabel("Search Quick Notes by filename or folder")
-        noteSearchField.target = self
-        noteSearchField.action = #selector(searchNotesChanged)
+        noteSearchField.target = self; noteSearchField.action = #selector(searchNotesChanged)
         noteSearchField.delegate = self
-        configure(notesTable, label: "Quick Notes list", rowHeight: 58)
-        let noteListContent = NSView()
-        pin(scroll(notesTable), in: noteListContent)
-        noteListEmptyState.alignment = .center
-        noteListEmptyState.textColor = .secondaryLabelColor
-        noteListEmptyState.font = .systemFont(ofSize: 13)
-        noteListEmptyState.isHidden = true
-        noteListEmptyState.translatesAutoresizingMaskIntoConstraints = false
+        configure(notesTable, label: "Quick Notes list", rowHeight: WorkspaceAppearance.Metrics.noteRow)
+        let noteListContent = NSView(); pin(scroll(notesTable), in: noteListContent)
+        noteListEmptyState.alignment = .center; noteListEmptyState.textColor = .secondaryLabelColor
+        noteListEmptyState.font = WorkspaceAppearance.Typography.body
+        noteListEmptyState.isHidden = true; noteListEmptyState.translatesAutoresizingMaskIntoConstraints = false
         noteListContent.addSubview(noteListEmptyState)
         NSLayoutConstraint.activate([
             noteListEmptyState.centerXAnchor.constraint(equalTo: noteListContent.centerXAnchor),
             noteListEmptyState.centerYAnchor.constraint(equalTo: noteListContent.centerYAnchor),
             noteListEmptyState.leadingAnchor.constraint(greaterThanOrEqualTo: noteListContent.leadingAnchor, constant: 12),
-            noteListEmptyState.trailingAnchor.constraint(lessThanOrEqualTo: noteListContent.trailingAnchor, constant: -12),
+            noteListEmptyState.trailingAnchor.constraint(lessThanOrEqualTo: noteListContent.trailingAnchor, constant: -12)
         ])
-        let sidebar = stack([filter, noteSearchField, noteListContent], vertical: true)
-        filter.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        fillWidths(sidebar)
-        sidebar.setCustomSpacing(8, after: noteSearchField)
-        copyButton.target = self
-        copyButton.action = #selector(copyCurrentNote)
-        configureNoteActionButton(copyButton, prominent: true)
-        returnButton.target = self
-        returnButton.action = #selector(returnToProject)
-        returnButton.isBordered = false
-        returnButton.controlSize = .small
-        returnButton.contentTintColor = .secondaryLabelColor
-        returnButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        noteLabel.font = .systemFont(ofSize: 12)
-        noteLabel.lineBreakMode = .byTruncatingMiddle
-        noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        noteLabel.setAccessibilityLabel("Note save status")
-        filenameField.placeholderString = "Filename from first line when assigning"
-        filenameField.setAccessibilityLabel("Note filename")
-        filenameField.controlSize = .regular
-        filenameField.identifier = NSUserInterfaceItemIdentifier("note-filename")
-        filenameField.delegate = self
-        filenameField.target = self
-        filenameField.action = #selector(renameCurrentNote)
-        filenameField.heightAnchor.constraint(equalToConstant: 28).isActive = true
-        filenameRow.addArrangedSubview(filenameField)
-        renameButton.target = self
-        renameButton.action = #selector(renameCurrentNote)
-        renameButton.setAccessibilityLabel("Rename note")
-        renameButton.identifier = NSUserInterfaceItemIdentifier("rename-note")
-        configureNoteActionButton(renameButton)
-        renameButton.heightAnchor.constraint(equalToConstant: 28).isActive = true
-        filenameRow.addArrangedSubview(renameButton)
-        filenameRow.identifier = NSUserInterfaceItemIdentifier("note-filename-row")
-        noteControlArea.identifier = NSUserInterfaceItemIdentifier("note-control-area")
-        filenameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        noteActionsHeader.addArrangedSubview(copyButton)
-        copyButton.identifier = NSUserInterfaceItemIdentifier("assign-note")
-        noteActionsHeader.addArrangedSubview(NSView())
-        noteActionsHeader.addArrangedSubview(returnButton)
-        noteActionsHeader.spacing = 8
-        noteControlArea.translatesAutoresizingMaskIntoConstraints = false
-        noteActionsHeader.translatesAutoresizingMaskIntoConstraints = false
-        filenameRow.translatesAutoresizingMaskIntoConstraints = false
-        noteControlArea.addSubview(noteActionsHeader)
-        noteControlArea.addSubview(filenameRow)
+        notesFeedback.action.target = self; notesFeedback.action.action = #selector(refreshNotesClicked)
+        let list = stack([notesScope, filter, noteSearchField, notesFeedback, noteListContent], vertical: true)
+        fillWidths(list)
+        copyButton.target = self; copyButton.action = #selector(copyCurrentNote)
+        returnButton.target = self; returnButton.action = #selector(returnToProject)
+        filenameField.delegate = self; filenameField.target = self; filenameField.action = #selector(renameCurrentNote)
+        renameButton.target = self; renameButton.action = #selector(renameCurrentNote)
+        documentHeader.retry.target = self; documentHeader.retry.action = #selector(retrySave)
+        documentHeader.saveAs.target = self; documentHeader.saveAs.action = #selector(saveNoteAs)
+        let headerContainer = NSView()
+        documentHeader.translatesAutoresizingMaskIntoConstraints = false
+        headerContainer.addSubview(documentHeader)
         NSLayoutConstraint.activate([
-            noteControlArea.heightAnchor.constraint(equalToConstant: 66),
-            noteActionsHeader.topAnchor.constraint(equalTo: noteControlArea.topAnchor),
-            noteActionsHeader.leadingAnchor.constraint(equalTo: noteControlArea.leadingAnchor),
-            noteActionsHeader.trailingAnchor.constraint(equalTo: noteControlArea.trailingAnchor),
-            noteActionsHeader.heightAnchor.constraint(equalToConstant: 34),
-            filenameRow.topAnchor.constraint(equalTo: noteActionsHeader.bottomAnchor, constant: 4),
-            filenameRow.leadingAnchor.constraint(equalTo: noteControlArea.leadingAnchor),
-            filenameRow.trailingAnchor.constraint(equalTo: noteControlArea.trailingAnchor),
-            filenameRow.heightAnchor.constraint(equalToConstant: 28),
+            documentHeader.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: WorkspaceAppearance.Metrics.page),
+            documentHeader.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: -WorkspaceAppearance.Metrics.page),
+            documentHeader.topAnchor.constraint(equalTo: headerContainer.topAnchor),
+            documentHeader.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor)
         ])
-        let writing = stack([noteControlArea, noteLabel, editorContainer], vertical: true)
-        editorContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        for view in [noteControlArea, noteLabel, editorContainer] {
-            view.widthAnchor.constraint(equalTo: writing.widthAnchor).isActive = true
-        }
-        notesSplitView.isVertical = true
-        notesSplitView.dividerStyle = .thin
-        notesSplitView.delegate = self
+        let writing = stack([headerContainer, editorContainer], vertical: true)
+        fillWidths(writing)
+        notesSplitView.isVertical = true; notesSplitView.dividerStyle = .thin; notesSplitView.delegate = self
         notesSplitView.setAccessibilityLabel("Quick Notes list and editor")
-        notesSplitView.addArrangedSubview(sidebar)
-        notesSplitView.addArrangedSubview(writing)
+        notesSplitView.addArrangedSubview(list); notesSplitView.addArrangedSubview(writing)
         notesSplitView.setHoldingPriority(.defaultLow, forSubviewAt: 0)
-        let notesContent = stack([notesToolbar, notesSplitView], vertical: true)
-        fillWidths(notesContent)
-        pin(notesContent, in: notesPage)
-
-        yearPicker.addItem(withTitle: String(year))
-        yearPicker.target = self
-        yearPicker.action = #selector(changeYear)
+        pin(notesSplitView, in: notesPage)
+        yearPicker.addItem(withTitle: String(year)); yearPicker.target = self; yearPicker.action = #selector(changeYear)
         yearPicker.setAccessibilityLabel("Project year")
-        newProjectButton.target = self
-        newProjectButton.action = #selector(newProjectClicked)
-        newProjectButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        newProjectButton.bezelStyle = .rounded
-        newProjectButton.bezelColor = WorkspaceAppearance.orange
-        newProjectButton.contentTintColor = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
-        newProjectButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        newProjectButton.imagePosition = .imageLeading
-        organiseButton.target = self
-        organiseButton.action = #selector(showOrganisationPreview)
-        categorySettingsButton.target = self
-        categorySettingsButton.action = #selector(showCategorySettings(_:))
+        organiseButton.target = self; organiseButton.action = #selector(showOrganisationPreview)
+        categorySettingsButton.target = self; categorySettingsButton.action = #selector(showCategorySettings(_:))
         categorySettingsButton.setAccessibilityLabel("Manage project categories and column order")
         columnsMenu.identifier = NSUserInterfaceItemIdentifier("project-column-visibility")
         columnsMenu.setAccessibilityLabel("Visible project columns")
-        columnsMenu.toolTip = "Show or hide kanban columns. Hidden columns keep their projects."
-        projectsHeading.font = .systemFont(ofSize: 28, weight: .bold)
+        projectsHeading.font = WorkspaceAppearance.Typography.heading
         projectsHeading.lineBreakMode = .byTruncatingMiddle
         projectsHeading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        projectsSubtitle.font = .systemFont(ofSize: 12)
-        projectsSubtitle.textColor = .secondaryLabelColor
+        projectsSubtitle.font = WorkspaceAppearance.Typography.metadata; projectsSubtitle.textColor = .secondaryLabelColor
         let heading = stack([projectsHeading, projectsSubtitle], vertical: true)
-        heading.spacing = 5
-        let refresh = button("", #selector(refreshClicked))
-        refresh.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh projects")
-        refresh.setAccessibilityLabel("Refresh projects")
-        refresh.toolTip = "Refresh projects"
-        for view in [yearPicker, organiseButton, categorySettingsButton, columnsMenu, refresh, newProjectButton] { boardActions.addArrangedSubview(view) }
-        boardActions.spacing = 8
-        let toolbar = stack([heading, NSView(), boardActions])
-        boardColumns.orientation = .horizontal
-        boardColumns.alignment = .top
-        boardColumns.spacing = 10
+        for view in [yearPicker, organiseButton, categorySettingsButton, columnsMenu] { boardActions.addArrangedSubview(view) }
+        boardActions.spacing = WorkspaceAppearance.Metrics.gap
+        let boardHeader = stack([heading, NSView(), boardActions])
+        projectsFeedback.action.target = self; projectsFeedback.action.action = #selector(refreshClicked)
+        projectMoveUndoButton.target = self; projectMoveUndoButton.action = #selector(undoProjectChangeAction)
+        projectMoveUndoButton.isHidden = true
+        let feedback = stack([projectsFeedback, projectMoveUndoButton])
+        boardColumns.orientation = .horizontal; boardColumns.alignment = .top
+        boardColumns.spacing = WorkspaceAppearance.Metrics.gap
         boardColumns.translatesAutoresizingMaskIntoConstraints = false
-        boardScroll.documentView = boardColumns
-        boardScroll.hasHorizontalScroller = true
-        boardScroll.autohidesScrollers = true
-        boardScroll.drawsBackground = false
-        boardScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        boardScroll.documentView = boardColumns; boardScroll.hasHorizontalScroller = true
+        boardScroll.autohidesScrollers = true; boardScroll.drawsBackground = false
         boardScroll.onLayout = { [weak self] in self?.resizeBoardColumns() }
-        boardColumns.heightAnchor.constraint(equalTo: boardScroll.contentView.heightAnchor, constant: -2)
-            .isActive = true
+        boardColumns.heightAnchor.constraint(equalTo: boardScroll.contentView.heightAnchor, constant: -2).isActive = true
         columnPicker.addItems(withTitles: ProjectColumn.allCases.map(\.rawValue))
-        columnPicker.target = self
-        columnPicker.action = #selector(moveProject)
+        columnPicker.target = self; columnPicker.action = #selector(moveProject)
         columnPicker.setAccessibilityLabel("Move project to column")
-        finderButton.target = self
-        finderButton.action = #selector(openProjectInFinder)
-        renameProjectButton.target = self
-        renameProjectButton.action = #selector(renameSelectedProject)
-        renameProjectButton.setAccessibilityLabel("Rename project")
-        for view in [columnPicker, renameProjectButton, finderButton] { projectContext.addArrangedSubview(view) }
-        projectContext.spacing = 10
-        upButton.target = self
-        upButton.action = #selector(upFolder)
-        folderLabel.lineBreakMode = .byTruncatingMiddle
+        finderButton.target = self; finderButton.action = #selector(openProjectInFinder)
+        renameProjectButton.target = self; renameProjectButton.action = #selector(renameSelectedProject)
+        for view in [columnPicker, renameProjectButton, NSView(), finderButton] { projectContext.addArrangedSubview(view) }
+        projectContext.spacing = WorkspaceAppearance.Metrics.gap
+        upButton.target = self; upButton.action = #selector(upFolder)
+        folderLabel.font = WorkspaceAppearance.Typography.metadata
+        folderLabel.textColor = .secondaryLabelColor; folderLabel.lineBreakMode = .byTruncatingMiddle
         folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        for view in [button("← Project overview", #selector(backToBoard)), upButton, folderLabel] {
-            folderToolbar.addArrangedSubview(view)
+        for view in [button("Project overview", #selector(backToBoard)), upButton, folderLabel] { folderToolbar.addArrangedSubview(view) }
+        folderToolbar.spacing = WorkspaceAppearance.Metrics.gap
+        configure(filesTable, label: "Project folder contents", rowHeight: WorkspaceAppearance.Metrics.fileRow)
+        filesTable.tableColumns[0].title = "Name"
+        filesTable.tableColumns[0].resizingMask = .autoresizingMask
+        let kind = NSTableColumn(identifier: .init("kind")); kind.title = "Kind"; kind.width = 120
+        let open = NSTableColumn(identifier: .init("open")); open.title = ""; open.width = 190
+        filesTable.addTableColumn(kind); filesTable.addTableColumn(open)
+        filesTable.headerView = NSTableHeaderView()
+        filesTable.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        let fileMenu = NSMenu()
+        let rename = NSMenuItem(title: "Rename selected Markdown…", action: #selector(renameSelectedMarkdown), keyEquivalent: "")
+        rename.target = self; fileMenu.addItem(rename); filesTable.menu = fileMenu
+        filesScroll.documentView = filesTable; filesScroll.hasVerticalScroller = true; filesScroll.autohidesScrollers = true
+        let projectsContent = stack([boardHeader, feedback, boardScroll, projectContext, folderToolbar, filesScroll], vertical: true)
+        fillWidths(projectsContent); pin(projectsContent, in: projectsPage)
+        updateContext(); renderBoard(); showPage(.notes)
+    }
+    @objc private func retrySave() { activeNote?.save(nil) }
+    @objc private func saveNoteAs() { activeNote?.saveAs(nil) }
+    @objc func toggleSidebar() { shell.toggleSidebar(nil) }
+    @objc func changeLocation() { chooseRoot() }
+    @objc func newProjectFromMenu() { showPage(.projects); newProjectClicked() }
+    @objc private func refreshWorkspace() {
+        switch page {
+        case .notes: if notesTask == nil { refreshNotes() }
+        case .projects: if loadTask == nil { refreshClicked() }
+        case .docs: docsController.refresh()
         }
-        folderToolbar.spacing = 10
-        configure(filesTable, label: "Project folder contents", rowHeight: 48)
-        filesTable.gridStyleMask = [.solidHorizontalGridLineMask]
-        filesTable.gridColor = .separatorColor
-        filesTable.intercellSpacing = NSSize(width: 0, height: 1)
-        filesScroll.documentView = filesTable
-        filesScroll.hasVerticalScroller = true
-        filesScroll.autohidesScrollers = true
-        let projectsContent = stack(
-            [toolbar, boardScroll, projectContext, folderToolbar, filesScroll], vertical: true)
-        fillWidths(projectsContent)
-        pin(projectsContent, in: projectsPage)
-        updateContext()
-        renderBoard()
-        showPage(.notes)
+    }
+    @objc private func renameSelectedMarkdown() {
+        let row = filesTable.clickedRow >= 0 ? filesTable.clickedRow : filesTable.selectedRow
+        let sender = NSButton(); sender.tag = row; renameProjectFile(sender)
+    }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(renameSelectedMarkdown) {
+            let row = filesTable.clickedRow >= 0 ? filesTable.clickedRow : filesTable.selectedRow
+            return page == .projects && files.indices.contains(row) && !files[row].isDirectory
+                && ["md", "markdown"].contains(files[row].url.pathExtension.lowercased())
+        }
+        return true
+    }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.toggleSidebar, .init("back"), .init("forward"), .flexibleSpace, .init("refresh"), .init("more"), .init("new")]
+    }
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: id); item.target = self
+        switch id.rawValue {
+        case "back": item.label = "Back"; item.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back"); item.action = #selector(goBack)
+        case "forward": item.label = "Forward"; item.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward"); item.action = #selector(goForward)
+        case "refresh": item.label = "Refresh"; item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh"); item.action = #selector(refreshWorkspace)
+        case "more":
+            let more = NSMenuToolbarItem(itemIdentifier: id)
+            more.label = "More"; more.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "More actions")
+            more.menu = quickNotesMenu(); return more
+        case "new":
+            let control = page == .projects ? newProjectButton : newButton
+            item.label = control.title; item.view = control
+            if #available(macOS 26.0, *) { item.style = .prominent; item.backgroundTintColor = WorkspaceAppearance.orange }
+        case NSToolbarItem.Identifier.toggleSidebar.rawValue:
+            item.label = "Sidebar"; item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Sidebar"); item.action = #selector(toggleSidebar)
+        default: return nil
+        }
+        return item
+    }
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        switch item.itemIdentifier.rawValue {
+        case "back": canGoBack
+        case "forward": canGoForward
+        case "refresh": page == .projects ? loadTask == nil : (page == .notes ? notesTask == nil : true)
+        case "new": page == .projects
+            ? board != nil && loadTask == nil && !isCreatingProject && !isOrganising : !isOpening
+        default: true
+        }
     }
     func showPage(_ value: Page) {
         let previousPage = page
@@ -610,9 +540,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         notesPage.isHidden = value != .notes
         projectsPage.isHidden = value != .projects
         docsPage.isHidden = value != .docs
-        notesNav.state = value == .notes ? .on : .off
-        projectsNav.state = value == .projects ? .on : .off
-        docsNav.state = value == .docs ? .on : .off
+        selectNavigationRow()
         if value == .notes {
             selectActiveRow()
             window?.makeFirstResponder(activeNote?.textView)
@@ -624,8 +552,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             docsController.refresh()
             docsController.focus()
         }
-        updateNavigationChrome()
-        if previousPage != value && !isNavigatingWorkspace && !isSwitchingDocument { recordWorkspaceVisit() }
+        updateContext()
+        if !isNavigatingWorkspace && !isSwitchingDocument {
+            if value == .projects { recordProjectLocation() }
+            else if previousPage != value { recordWorkspaceVisit() }
+        }
     }
     @objc private func notesClicked() {
         if isOpening { showPage(page) }
@@ -710,6 +641,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     private func createFreshCapture(completion: @escaping (Bool) -> Void) {
         guard !isOpening else { completion(false); return }
+        if isUntouchedCapture && page == .notes { showPage(.notes); completion(true); return }
         present()
         isOpening = true
         switchDocument(emptyDraft(), alreadyOpen: false, project: nil, identity: nil, completion: completion)
@@ -749,10 +681,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         }
         return menu
     }
-    @objc private func showNotesOptions(_ sender: NSButton) {
-        let menu = quickNotesMenu()
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
-    }
     @objc private func toggleNoteList() {
         if noteListIsVisible {
             if let pane = notesSplitView.arrangedSubviews.first, pane.frame.width > 0 {
@@ -781,6 +709,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         splitView === notesSplitView && subview === notesSplitView.arrangedSubviews.first
     }
     func splitViewDidResizeSubviews(_ notification: Notification) {
+        guard !isRestoringNoteLayout else { return }
         guard let splitView = notification.object as? NSSplitView,
               splitView === notesSplitView, noteListIsVisible,
               let pane = notesSplitView.arrangedSubviews.first, pane.frame.width > 0 else { return }
@@ -832,6 +761,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let collectionRoot = notesCollectionRoot
         let projects = board?.yearURL.standardizedFileURL.path == collectionRoot.standardizedFileURL.path
             ? board?.projects ?? [] : []
+        if notesLoadingRoot != collectionRoot { quickNotes = []; notesLoadingRoot = collectionRoot }
+        notesLoadState = .loading(visibleCount: quickNotes.count)
+        renderNotes()
         notesTask = Task { [weak self, notesStore, draftRoots, collectionRoot, projects] in
             var issues: [String] = []
             let loaded: QuickNotesList
@@ -840,6 +772,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                     guard let self, generation == notesGeneration, !Task.isCancelled else { return }
                     if quickNotes.map(\.url) != partial.notes.map(\.url) {
                         quickNotes = partial.notes
+                        notesLoadState = .loading(visibleCount: quickNotes.count)
                         renderNotes()
                     }
                     if let issue = partial.historyIssue { historyIssue = issue }
@@ -847,7 +780,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             }
             catch {
                 issues.append("Could not read \(collectionRoot.path): \(error.localizedDescription)")
-                loaded = QuickNotesList(root: collectionRoot, notes: [], historyIssue: nil)
+                loaded = QuickNotesList(root: collectionRoot, notes: self?.quickNotes ?? [], historyIssue: nil)
             }
             if let issue = loaded.historyIssue { issues.append(issue) }
             guard !Task.isCancelled, let self, generation == notesGeneration else { return }
@@ -862,8 +795,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             activeQuickEntry = quickNotes.first {
                 $0.url.standardizedFileURL == activeNote?.fileURL?.standardizedFileURL
             }
+            notesLoadState = historyIssue.map { .failed($0, visibleCount: quickNotes.count) } ?? .loaded(count: quickNotes.count)
             renderNotes()
+            updateNavigationChrome()
         }
+        updateNavigationChrome()
     }
     private func renderNotes() {
         isRendering = true
@@ -877,8 +813,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         displayedNoteURLs = query.isEmpty
             ? noteURLs
             : noteURLs.filter { $0.path.localizedCaseInsensitiveContains(query) }
-        noteListEmptyState.stringValue = "No notes match this search."
-        noteListEmptyState.isHidden = query.isEmpty || !displayedNoteURLs.isEmpty || notesTask != nil || historyIssue != nil
+        notesFeedback.update(notesLoadState, noun: "notes")
+        if case .loaded = notesLoadState { notesFeedback.isHidden = true } else { notesFeedback.isHidden = false }
+        noteListEmptyState.stringValue = query.isEmpty ? "No notes yet. Start typing to capture one." : "No notes match this search."
+        if case .loaded = notesLoadState { noteListEmptyState.isHidden = !displayedNoteURLs.isEmpty }
+        else { noteListEmptyState.isHidden = true }
         notesTable.reloadData()
         isRendering = false
         selectActiveRow()
@@ -1039,8 +978,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let year = year
         let categories = ProjectCategorySettings.load(for: root, preferences: preferences).columns
         let historyRoots = Set(quickDraftRoots + [notesCollectionRoot])
-        if !automatically { message.stringValue = "Loading project folders…" }
         newProjectButton.isEnabled = false
+        projectsLoadState = .loading(visibleCount: board?.projects.count ?? 0)
+        projectsFeedback.update(projectsLoadState, noun: "projects")
         loadTask = Task { [weak self, store, notesStore, historyRoots] in
             do {
                 let loaded = try await store.load(projectsRoot: root, year: year, categories: categories)
@@ -1048,6 +988,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 loadTask = nil
                 let changed = board?.projects != loaded.projects || board?.yearID != loaded.yearID || board?.years != loaded.years
                 board = loaded
+                projectsLoadState = loaded.metadataIssue.map { .failed($0, visibleCount: loaded.projects.count) } ?? .loaded(count: loaded.projects.count)
                 for index in projectHistory.indices where projectHistory[index].yearID == loaded.yearID {
                     guard let previous = projectHistory[index].project,
                           let updated = loaded.projects.first(where: { $0.id == previous.id }) else { continue }
@@ -1106,6 +1047,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 guard let self, generation == loadGeneration else { return }
                 loadTask = nil
                 pendingProjectMoveFeedback = nil
+                projectsLoadState = .failed("Projects unavailable: \(error.localizedDescription)", visibleCount: 0)
                 board = nil
                 selectedProject = nil
                 currentDirectory = nil
@@ -1378,7 +1320,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         text.isHorizontallyResizable = false
         text.autoresizingMask = [.width]
         text.textContainer?.widthTracksTextView = true
-        text.font = .systemFont(ofSize: 12)
+        text.font = WorkspaceAppearance.Typography.metadata
         text.string = board.looseProjects.isEmpty ? "No project folders need moving." : board.looseProjects.map {
             "\($0.url.path) → \(unsorted.appendingPathComponent($0.name).path)"
         }.joined(separator: "\n\n")
@@ -1471,10 +1413,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         for column in columns where !hiddenColumns.contains(column) {
             let projects = board?.projects.filter { $0.column == column } ?? []
             let missing = board?.isOrganised == true && board?.columnFolders[column] == nil
-            let title = NSTextField(labelWithString: missing ? "\(column.rawValue) · missing" : "\(column.rawValue)  \(projects.count)")
-            title.font = .boldSystemFont(ofSize: 13)
+            let title = NSTextField(labelWithString: column.rawValue)
+            title.font = WorkspaceAppearance.Typography.item
+            let count = WorkspaceComponents.label(missing ? "missing" : String(projects.count), metadata: true)
+            let laneHeading = stack([title, count])
             let cards = ProjectCardTableView()
-            configure(cards, label: "\(column.rawValue) projects", rowHeight: 88)
+            configure(cards, label: "\(column.rawValue) projects", rowHeight: WorkspaceAppearance.Metrics.card)
             cards.backgroundColor = .clear
             cards.intercellSpacing = NSSize(width: 0, height: 4)
             cards.selectionHighlightStyle = .regular
@@ -1510,10 +1454,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             cards.menu = menu
             let scroller = scroll(cards)
             scroller.drawsBackground = false
-            let lane = stack([title], vertical: true)
+            let lane = stack([laneHeading], vertical: true)
             let rule = WorkspaceSurface(.separatorColor)
             rule.heightAnchor.constraint(equalToConstant: 1).isActive = true
-            lane.insertArrangedSubview(rule, at: 0)
+            lane.addArrangedSubview(rule)
             rule.widthAnchor.constraint(equalTo: lane.widthAnchor).isActive = true
             lane.addArrangedSubview(scroller)
             boardColumns.addArrangedSubview(lane)
@@ -1607,7 +1551,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             return
         }
         let directory = currentDirectory ?? project.url
-        folderLabel.stringValue = directory.path
+        folderLabel.stringValue = directory == project.url ? "Project root" : String(directory.path.dropFirst(project.url.path.count + 1))
         upButton.isEnabled = directory.standardizedFileURL != project.url.standardizedFileURL
         filesTask = Task { [weak self, store] in
             do {
@@ -1629,11 +1573,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         organiseButton.isHidden = board?.needsOrganisation != true
         organiseButton.isEnabled = board != nil && loadTask == nil && !isOrganising && !isCopying && !isCreatingProject && !isOpening
         if let note = activeNote { window?.title = windowTitle(forDocumentDisplayName: note.displayName ?? "Note") }
-        projectsHeading.stringValue = selectedProject?.name ?? "Projects"
+        projectsHeading.stringValue = selectedProject == nil ? "Projects in \(year)" : "Project files"
+        projectsHeading.font = selectedProject == nil ? WorkspaceAppearance.Typography.metadata : WorkspaceAppearance.Typography.heading
         projectsHeading.toolTip = selectedProject?.name
         projectsSubtitle.stringValue = selectedProject.map { "Project folder · " + $0.column.rawValue }
             ?? board.map { "\($0.projects.count) projects · \($0.yearURL.lastPathComponent)" }
             ?? "Choose a Projects folder to get started"
+        projectsSubtitle.isHidden = selectedProject == nil && board != nil
         boardActions.isHidden = selectedProject != nil
         let moveColumns = board?.categoryOrder ?? ProjectColumn.allCases
         if columnPicker.itemTitles != moveColumns.map(\.rawValue) {
@@ -1643,33 +1589,16 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         columnPicker.selectItem(withTitle: (selectedProject?.column ?? .unsorted).rawValue)
         columnPicker.isEnabled = selectedProject != nil && board?.metadataIssue == nil && !isOrganising && !isProjectChangeInProgress
         projectMoveUndoButton.isHidden = !canUndoProjectMove
+        projectsFeedback.update(projectsLoadState, noun: "projects")
+        if canUndoProjectMove { projectsFeedback.label.stringValue = message.stringValue }
+        projectsFeedback.isHidden = selectedProject != nil
         renameProjectButton.isEnabled = selectedProject != nil && !isProjectChangeInProgress && !isOrganising
         finderButton.isEnabled = selectedProject != nil
         boardScroll.isHidden = selectedProject != nil
         projectContext.isHidden = selectedProject == nil
         folderToolbar.isHidden = selectedProject == nil
         filesScroll.isHidden = selectedProject == nil
-        noteActionsHeader.isHidden = isUntouchedCapture
-        filenameRow.isHidden = isUntouchedCapture
-        copyButton.isHidden = isUntouchedCapture
-        copyButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isCopying && !isOpening
-        filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
-        renameButton.isEnabled = filenameField.isEnabled
-        if filenameField.currentEditor() == nil, pendingFilename == nil {
-            filenameField.stringValue = activeNote?.fileURL.map { NoteFilename.isTemporary($0) ? "" : $0.lastPathComponent } ?? ""
-        }
-        let projectContext = activeNoteProjectContext()
-        returnButton.isHidden = projectContext == nil
-        returnButton.title = projectContext.map { "Open project · \($0.0.name)" } ?? "Open project"
-        returnButton.toolTip = projectContext?.0.url.path
-        if isUntouchedCapture {
-            noteLabel.stringValue = "New note · start typing; drafts save automatically"
-        } else {
-            noteLabel.stringValue = activeNote?.isQuickDraft == true
-                ? "Quick note · saved automatically; assign to file it in project docs"
-                : "Existing Markdown note · use Save to commit edits"
-        }
-        noteLabel.toolTip = nil
+        updateDocumentHeader()
         updateNavigationChrome()
         refreshCurrentNoteVisit()
     }
@@ -1682,13 +1611,33 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             page: .notes, noteURL: url, noteIdentity: activeNoteIdentity,
             isFreshCapture: activeNote === newCapture,
             projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex,
-            docsItemID: nil, docsFilterIndex: nil)
+            docsItemID: nil, docsFilterIndex: nil, noteProject: sourceProject)
     }
     private func updateNavigationChrome() {
-        backButton.isEnabled = canGoBack
-        forwardButton.isEnabled = canGoForward
-        backButton.toolTip = page == .projects ? "Back within Projects" : "Back through pages and items"
-        forwardButton.toolTip = page == .projects ? "Forward within Projects" : "Forward through pages and items"
+        toolbar.validateVisibleItems()
+        let desired = page == .docs ? [] : ["more", "new"]
+        for name in ["more", "new"] {
+            if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier.rawValue == name }) {
+                let expected = page == .projects ? newProjectButton : newButton
+                if !desired.contains(name) || (name == "new" && toolbar.items[index].view !== expected) {
+                    toolbar.removeItem(at: index)
+                }
+            }
+        }
+        for name in desired where !toolbar.items.contains(where: { $0.itemIdentifier.rawValue == name }) {
+            toolbar.insertItem(withItemIdentifier: .init(name), at: toolbar.items.count)
+        }
+        if let more = toolbar.items.first(where: { $0.itemIdentifier.rawValue == "more" }) as? NSMenuToolbarItem {
+            if page == .notes { more.menu = quickNotesMenu() }
+            else {
+                let menu = NSMenu()
+                let location = NSMenuItem(title: "Change location…", action: #selector(changeLocation), keyEquivalent: "")
+                location.target = self; menu.addItem(location); more.menu = menu
+            }
+        }
+        toolbar.validateVisibleItems()
+        window?.title = windowTitle(forDocumentDisplayName: activeNote?.displayName ?? "New note")
+        window?.representedURL = page == .notes && !isUntouchedCapture ? activeNote?.fileURL : nil
         changeLocationButton.isHidden = page != .projects
         changeLocationButton.isEnabled = !isNavigatingProjects && !isOrganising && !isCreatingProject
         if page == .projects {
@@ -1697,7 +1646,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             breadcrumb.stringValue = "Projects / \(year)" + (selectedProject.map { " / " + $0.name } ?? "")
         } else if page == .notes {
             pathControl.url = isUntouchedCapture ? nil : activeNote?.fileURL
-            pathControl.placeholderString = "New note · saves to unassigned_notes when you start typing"
+            pathControl.placeholderString = ""
             breadcrumb.stringValue = "Quick Notes / " + (filter.selectedSegment == 1 ? "Unassigned" : "Recent")
         } else {
             pathControl.url = docsController.selectedURL ?? root?.appendingPathComponent(String(year), isDirectory: true)
@@ -1720,18 +1669,19 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if previous.root == root, previous.yearID == board.yearID,
                previous.project?.id == selectedProject?.id, relative(previous) == relative(location) {
                 projectHistory[projectHistoryIndex] = location
+                recordWorkspaceVisit()
                 updateNavigationChrome()
                 return
             }
         }
-        projectHistory = Array(projectHistory.prefix(projectHistoryIndex + 1))
         projectHistory.append(location)
         projectHistoryIndex = projectHistory.count - 1
+        recordWorkspaceVisit()
         updateNavigationChrome()
     }
     private func recordWorkspaceVisit() {
         guard !isNavigatingWorkspace else { return }
-        let visit: WorkspaceVisit
+        var visit: WorkspaceVisit
         switch page {
         case .notes:
             visit = WorkspaceVisit(page: .notes,
@@ -1751,12 +1701,16 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 isFreshCapture: false, projectHistoryIndex: nil,
                 docsItemID: docsState.id, docsFilterIndex: docsState.filter)
         }
+        if page == .notes { visit.noteProject = sourceProject }
         if workspaceHistory.indices.contains(workspaceHistoryIndex) {
             let current = workspaceHistory[workspaceHistoryIndex]
             if current.page == visit.page, current.noteURL == visit.noteURL,
                current.noteIdentity == visit.noteIdentity, current.isFreshCapture == visit.isFreshCapture,
                current.projectHistoryIndex == visit.projectHistoryIndex,
-               current.docsItemID == visit.docsItemID, current.docsFilterIndex == visit.docsFilterIndex { return }
+               current.docsItemID == visit.docsItemID {
+                workspaceHistory[workspaceHistoryIndex] = visit
+                return
+            }
         }
         workspaceHistory = Array(workspaceHistory.prefix(workspaceHistoryIndex + 1))
         workspaceHistory.append(visit)
@@ -1764,14 +1718,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         updateNavigationChrome()
     }
     @objc func goBack() {
-        if page == .projects { Task { await navigateProjectsHistory(by: -1) } }
-        else { Task { await navigateWorkspaceHistory(by: -1) } }
+        Task { await navigateWorkspaceHistory(by: -1) }
     }
     @objc func goForward() {
-        if page == .projects { Task { await navigateProjectsHistory(by: 1) } }
-        else { Task { await navigateWorkspaceHistory(by: 1) } }
+        Task { await navigateWorkspaceHistory(by: 1) }
     }
-    private func navigateWorkspaceHistory(by offset: Int) async -> Bool {
+    @discardableResult
+    func navigateWorkspaceHistory(by offset: Int) async -> Bool {
         let destination = workspaceHistoryIndex + offset
         guard abs(offset) == 1, workspaceHistory.indices.contains(destination),
               !isNavigatingWorkspace, !isNavigatingProjects, !isOpening,
@@ -1782,22 +1735,33 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let restored: Bool
         if visit.page == .projects {
             guard let projectIndex = visit.projectHistoryIndex else { return false }
-            if projectIndex == projectHistoryIndex {
-                showPage(.projects)
-                restored = true
-            } else {
-                restored = await navigateProjectsHistory(to: projectIndex, showProjectsPage: true)
-            }
+            restored = await navigateProjectsHistory(to: projectIndex, showProjectsPage: true)
         } else if visit.page == .docs {
             showPage(.docs)
             docsController.restoreVisit(id: visit.docsItemID, filterIndex: visit.docsFilterIndex ?? 0)
             restored = true
-        } else if let noteURL = visit.noteURL,
-                  activeNote?.fileURL?.standardizedFileURL != noteURL {
-            let context = visit.projectHistoryIndex.flatMap { index in
-                projectHistory.indices.contains(index) ? projectHistory[index].project : nil
+        } else if let originalURL = visit.noteURL {
+            var noteURL = originalURL
+            var context = visit.noteProject
+            if let previous = visit.noteProject {
+                do {
+                    let yearURL = previous.yearURL
+                    guard let visitedYear = Int(yearURL.lastPathComponent) else { throw CocoaError(.fileNoSuchFile) }
+                    let parent = yearURL.deletingLastPathComponent()
+                    let loaded = try await store.load(projectsRoot: parent, year: visitedYear,
+                        categories: ProjectCategorySettings.load(for: parent, preferences: preferences).columns)
+                    guard let updated = loaded.projects.first(where: { $0.id == previous.id }),
+                          let moved = relocated(originalURL, from: previous.url, to: updated.url) else { throw CocoaError(.fileNoSuchFile) }
+                    noteURL = moved; context = updated
+                } catch {
+                    message.stringValue = "This note's project is missing or unavailable."
+                    return false
+                }
             }
-            if visit.isFreshCapture && visit.noteIdentity == nil {
+            if activeNote?.fileURL?.standardizedFileURL == noteURL {
+                // The live document owns its pending text and Undo; revisiting it must not reopen it.
+                sourceProject = context; showPage(.notes); restored = true
+            } else if visit.isFreshCapture && visit.noteIdentity == nil {
                 restored = await withCheckedContinuation { continuation in
                     createFreshCapture { continuation.resume(returning: $0) }
                 }
@@ -1810,13 +1774,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 message.stringValue = "This note is missing or has been replaced since this location was visited."
                 restored = false
             }
-        } else if let noteURL = visit.noteURL, activeNote?.fileURL?.standardizedFileURL == noteURL {
-            sourceProject = visit.projectHistoryIndex.flatMap { index in
-                projectHistory.indices.contains(index) ? projectHistory[index].project : nil
-            }
-            showPage(.notes)
-            updateContext()
-            restored = true
         } else {
             restored = await withCheckedContinuation { continuation in
                 createFreshCapture { continuation.resume(returning: $0) }
@@ -1827,10 +1784,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     @discardableResult
     func navigateProjectsHistory(by offset: Int) async -> Bool {
-        let destination = projectHistoryIndex + offset
-        guard page == .projects, !isNavigatingProjects, !isOrganising, !isCreatingProject,
-              projectHistory.indices.contains(destination), abs(offset) == 1 else { return false }
-        return await navigateProjectsHistory(to: destination, showProjectsPage: false)
+        guard page == .projects else { return false }
+        return await navigateWorkspaceHistory(by: offset)
     }
     private func navigateProjectsHistory(to destination: Int, showProjectsPage: Bool) async -> Bool {
         guard !isNavigatingProjects, !isOrganising, !isCreatingProject,
@@ -1869,9 +1824,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             notesPage.isHidden = page != .notes
             projectsPage.isHidden = page != .projects
             docsPage.isHidden = page != .docs
-            notesNav.state = page == .notes ? .on : .off
-            projectsNav.state = page == .projects ? .on : .off
-            docsNav.state = page == .docs ? .on : .off
+            selectNavigationRow()
             offerOrganisation = false
             observeProjects(); renderBoard(); filesTable.reloadData(); updateContext()
             docsController.setContext(yearURL: root?.appendingPathComponent(String(year), isDirectory: true),
@@ -2230,6 +2183,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             old.onFileSaved = nil
             old.onFileWillSave = nil
             old.onFirstEdit = nil
+            old.onSaveStateChanged = nil
             old.removeWindowController(self)
             old.close()
         }
@@ -2241,7 +2195,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         if let url = note.fileURL, quickDraftRoot(for: url) != nil {
             note.configureDraft(at: url, parentMustExist: url.deletingLastPathComponent().standardizedFileURL == draftsRoot.standardizedFileURL && previousDraftsRoot != nil)
         }
-        pin(note.makeEditorView(), in: editorContainer)
+        pin(note.makeEditorView(showsSaveStatus: false), in: editorContainer)
         note.addWindowController(self)
         activeNoteIdentity = nil
         sourceProject = nil
@@ -2253,6 +2207,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             updateContext()
             renderNotes()
         }
+        note.onSaveStateChanged = { [weak self] in self?.updateDocumentHeader() }
         note.onFileWillSave = { [weak self] in self?.savingQuickEntry = self?.activeQuickEntry }
         note.onFileSaved = { [weak self, weak note] in if let note { self?.didSave(note) } }
         window?.title = windowTitle(forDocumentDisplayName: note.displayName ?? "Note")
@@ -2272,6 +2227,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if let self, self.activeNote === note {
                 self.activeNoteIdentity = identity
                 self.refreshCurrentNoteVisit()
+            }
+            if let self {
+                for index in workspaceHistory.indices where workspaceHistory[index].noteURL == savedURL.standardizedFileURL {
+                    workspaceHistory[index].noteIdentity = identity
+                }
             }
             do {
                 try await notesStore.reconcileSave(in: historyRoot, previous: previous, savedURL: savedURL)
@@ -2308,7 +2268,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     func assignCurrentNote(to project: ProjectFolder) {
         guard let note = activeNote, !isUntouchedCapture, !isCopying, !isOpening else { return }
-        let requestedName = (pendingFilename ?? filenameField.stringValue).trimmingCharacters(in: .whitespacesAndNewlines)
+        let generatedName = note.fileURL.map(NoteFilename.isTemporary) == true
+            && filenameField.stringValue == note.fileURL?.lastPathComponent
+        let requestedName = (pendingFilename ?? (generatedName ? "" : filenameField.stringValue))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         isCopying = true; isOpening = true; updateContext()
         Task { [self] in
             defer {
@@ -2399,11 +2362,65 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         throw CocoaError(.fileWriteFileExists)
     }
     func numberOfRows(in tableView: NSTableView) -> Int {
+        if tableView === navigation { return 3 }
         if tableView === notesTable { return displayedNoteURLs.count }
         if tableView === filesTable { return files.count }
         return projectTables[tableView]?.count ?? 0
     }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        if tableView === notesTable { return WorkspaceNoteRowView() }
+        if projectTables[tableView] != nil { return WorkspaceProjectRowView() }
+        return nil
+    }
+    private func fileCell(column: NSTableColumn?, row: Int) -> NSView? {
+        let file = files[row]
+        let markdown = !file.isDirectory && ["md", "markdown"].contains(file.url.pathExtension.lowercased())
+        if column?.identifier.rawValue == "kind" {
+            let kind = file.isDirectory ? "Folder" : (markdown ? "Markdown" : file.url.pathExtension.uppercased())
+            return WorkspaceComponents.tableLabel(kind, metadata: true)
+        }
+        if column?.identifier.rawValue == "open" {
+            guard markdown else { return nil }
+            let cell = NSTableCellView()
+            let open = WorkspaceComponents.button("Open in Quick Notes", role: .link, target: self,
+                                                  action: #selector(openProjectMarkdown(_:)))
+            open.tag = row
+            open.setAccessibilityLabel("Open \(file.name) in Quick Notes")
+            open.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(open)
+            NSLayoutConstraint.activate([
+                open.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+                open.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            ])
+            return cell
+        }
+        let cell = NSTableCellView()
+        let title = WorkspaceComponents.label(file.name); title.font = WorkspaceAppearance.Typography.item
+        cell.textField = title; cell.toolTip = file.url.path
+        let icon = NSImageView(image: NSImage(systemSymbolName: file.isDirectory ? "folder.fill" : "doc", accessibilityDescription: nil)!)
+        icon.contentTintColor = file.isDirectory ? .controlAccentColor : .secondaryLabelColor
+        for view in [icon, title] { view.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(view) }
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 12),
+            icon.widthAnchor.constraint(equalToConstant: 18), icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
+            title.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -12),
+            title.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
+    }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if tableView === navigation {
+            let names = ["Projects", "Quick Notes", "Docs"]
+            let symbols = ["rectangle.split.3x1", "square.and.pencil", "doc.on.doc"]
+            let cell = NSTableCellView()
+            let icon = NSImageView(image: NSImage(systemSymbolName: symbols[row], accessibilityDescription: nil)!)
+            icon.contentTintColor = .controlAccentColor
+            let text = WorkspaceComponents.label(names[row]); cell.textField = text
+            let line = stack([icon, text]); pin(line, in: cell, inset: WorkspaceAppearance.Metrics.gap)
+            icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+            return cell
+        }
+        if tableView === filesTable { return fileCell(column: tableColumn, row: row) }
         if let projects = projectTables[tableView] {
             let identifier = NSUserInterfaceItemIdentifier("project-card")
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? ProjectCardCell
@@ -2430,79 +2447,18 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if tableView === notesTable {
                 let detail = NSTextField(labelWithString: "")
                 detail.identifier = NSUserInterfaceItemIdentifier("detail")
-                detail.font = .systemFont(ofSize: 11)
+                detail.font = WorkspaceAppearance.Typography.metadata
                 detail.textColor = .secondaryLabelColor
                 detail.lineBreakMode = .byTruncatingMiddle
                 labels.addArrangedSubview(detail)
             }
             labels.spacing = 2
             fillWidths(labels)
-            if tableView === filesTable {
-                let icon = NSImageView()
-                icon.identifier = NSUserInterfaceItemIdentifier("file-icon")
-                icon.imageScaling = .scaleProportionallyDown
-                icon.setContentHuggingPriority(.required, for: .horizontal)
-                icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
-                let kind = NSTextField(labelWithString: "")
-                kind.identifier = NSUserInterfaceItemIdentifier("file-kind")
-                kind.font = .systemFont(ofSize: 11)
-                kind.textColor = .secondaryLabelColor
-                kind.alignment = .right
-                kind.widthAnchor.constraint(equalToConstant: 86).isActive = true
-                let open = button("Open in Notes", #selector(openProjectMarkdown(_:)))
-                open.identifier = NSUserInterfaceItemIdentifier("open-note")
-                open.controlSize = .small
-                let rename = button("Rename…", #selector(renameProjectFile(_:)))
-                rename.identifier = NSUserInterfaceItemIdentifier("rename")
-                rename.controlSize = .small
-                let row = stack([icon, labels, kind, open, rename])
-                row.spacing = 12
-                labels.setContentHuggingPriority(.defaultLow, for: .horizontal)
-                pin(row, in: cell, inset: 8)
-            } else {
-                pin(labels, in: cell, inset: 4)
-            }
+            title.font = WorkspaceAppearance.Typography.item
+            pin(labels, in: cell, inset: WorkspaceAppearance.Metrics.inset)
             labels.distribution = .gravityAreas
         }
-        if tableView === filesTable {
-            let file = files[row]
-            cell.textField?.stringValue = file.name
-            cell.toolTip = file.url.path
-            func find(_ name: String, in view: NSView) -> NSView? {
-                if view.identifier?.rawValue == name { return view }
-                for child in view.subviews {
-                    if let found = find(name, in: child) { return found }
-                }
-                return nil
-            }
-            let markdown = !file.isDirectory && ["md", "markdown"].contains(file.url.pathExtension.lowercased())
-            let ext = file.url.pathExtension.lowercased()
-            let kind: String
-            if file.isDirectory { kind = "Folder" }
-            else if markdown { kind = "Markdown" }
-            else if ext == "pdf" { kind = "PDF" }
-            else if ["doc", "docx", "rtf"].contains(ext) { kind = "Document" }
-            else if ["xls", "xlsx", "csv"].contains(ext) { kind = "Spreadsheet" }
-            else if ["png", "jpg", "jpeg", "gif", "heic"].contains(ext) { kind = "Image" }
-            else { kind = ext.isEmpty ? "File" : ext.uppercased() }
-            if let kindLabel = find("file-kind", in: cell) as? NSTextField { kindLabel.stringValue = kind }
-            if let icon = find("file-icon", in: cell) as? NSImageView {
-                let symbol = file.isDirectory ? "folder.fill" : (markdown ? "doc.text.fill" : "doc.fill")
-                icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: kind)
-                icon.contentTintColor = file.isDirectory ? .controlAccentColor : .secondaryLabelColor
-                icon.setAccessibilityLabel(kind)
-            }
-            if let open = find("open-note", in: cell) as? NSButton {
-                open.tag = row
-                open.isHidden = !markdown
-                open.setAccessibilityLabel("Open \(file.name) in Quick Notes")
-            }
-            if let rename = find("rename", in: cell) as? NSButton {
-                rename.tag = row
-                rename.isHidden = !markdown
-                rename.setAccessibilityLabel("Rename " + file.name)
-            }
-        } else {
+        do {
             let url = displayedNoteURLs[row]
             cell.textField?.stringValue = url.lastPathComponent
             cell.toolTip = url.path
@@ -2518,6 +2474,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if item == nil, let sourceProject, url.path.hasPrefix(sourceProject.url.path + "/") {
                 subtitle = sourceProject.name + " / " + String(url.path.dropFirst(sourceProject.url.path.count + 1))
             }
+            if let project = board?.projects.first(where: { path(url, isInside: $0.url) }) {
+                let relative = String(url.deletingLastPathComponent().path.dropFirst(project.url.path.count))
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                subtitle = project.name + " · " + (relative.isEmpty ? "project root" : relative)
+            }
+            if let item { subtitle += " · " + item.modified.formatted(date: .abbreviated, time: .shortened) }
+            cell.setAccessibilityLabel(url.lastPathComponent + ", " + subtitle)
             if filter.selectedSegment == 1, item?.assignments.isEmpty == false {
                 subtitle = "Open note · " + subtitle
             }
@@ -2531,6 +2494,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !isRendering, let table = notification.object as? NSTableView else { return }
+        if table === navigation {
+            switch table.selectedRow { case 0: projectsClicked(); case 1: notesClicked(); case 2: docsClicked(); default: break }
+            return
+        }
         if projectTables[table] != nil { return }
         if table === filesTable {
             guard files.indices.contains(table.selectedRow), let project = selectedProject else { return }

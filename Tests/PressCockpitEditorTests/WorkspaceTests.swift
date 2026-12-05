@@ -23,6 +23,9 @@ final class WorkspaceTests: XCTestCase {
     }
 
     private func click(_ title: String, in view: NSView) -> Bool {
+        if let button = view.window?.toolbar?.items.compactMap({ $0.view as? NSButton }).first(where: { $0.title == title }) {
+            button.performClick(nil); return true
+        }
         if let button = view as? NSButton, button.title == title { button.performClick(nil); return true }
         return view.subviews.contains { click(title, in: $0) }
     }
@@ -38,6 +41,8 @@ final class WorkspaceTests: XCTestCase {
     }
     private func waitForNewProject(in view: NSView) async throws {
         func enabled(_ view: NSView) -> Bool {
+            if view.window?.toolbar?.items.compactMap({ $0.view as? NSButton })
+                .contains(where: { $0.title == "New project…" && $0.isEnabled }) == true { return true }
             if let button = view as? NSButton, button.title == "New project…" { return button.isEnabled }
             return view.subviews.contains { enabled($0) }
         }
@@ -147,17 +152,17 @@ final class WorkspaceTests: XCTestCase {
         let content = try XCTUnwrap(workspace.window?.contentView)
         let area = try XCTUnwrap(view("note-control-area", in: content))
         let assign = try XCTUnwrap(view("assign-note", in: content) as? NSButton)
-        let filenameRow = try XCTUnwrap(view("note-filename-row", in: content))
+        let filenameRow = try XCTUnwrap(view("note-filename", in: content))
         let rename = try XCTUnwrap(view("rename-note", in: content) as? NSButton)
-        let more = try XCTUnwrap(view("quick-notes-more", in: content) as? NSButton)
+        let more = try XCTUnwrap(workspace.window?.toolbar?.items.first { $0.itemIdentifier.rawValue == "more" } as? NSMenuToolbarItem)
         content.layoutSubtreeIfNeeded()
         let untouchedHeight = area.frame.height
-        XCTAssertEqual(untouchedHeight, 66, accuracy: 1)
+        XCTAssertEqual(untouchedHeight, 64, accuracy: 1)
         XCTAssertTrue(assign.isHidden)
         XCTAssertFalse(assign.isEnabled)
         XCTAssertTrue(filenameRow.isHidden)
         XCTAssertFalse(rename.isEnabled)
-        XCTAssertTrue(buttons(titled: "More ▾", in: content).contains(more))
+        XCTAssertEqual(more.label, "More")
         let untouchedMenu = workspace.quickNotesMenu().items.map(\.title)
         XCTAssertFalse(untouchedMenu.contains("Add document…"))
         XCTAssertFalse(untouchedMenu.contains("Rename…"))
@@ -170,6 +175,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertFalse(assign.isHidden)
         XCTAssertTrue(assign.isEnabled)
         XCTAssertFalse(filenameRow.isHidden)
+        XCTAssertGreaterThan(filenameRow.frame.width, 120)
         XCTAssertTrue(rename.isEnabled)
         XCTAssertEqual(area.frame.height, untouchedHeight, accuracy: 1)
         XCTAssertEqual(try XCTUnwrap(workspace.activeNote?.textView?.enclosingScrollView).frame, editorFrame)
@@ -193,7 +199,7 @@ final class WorkspaceTests: XCTestCase {
         workspace.window!.performClose(nil)
         XCTAssertNil(workspace.activeNote)
         workspace.present()
-        XCTAssertEqual(workspace.window?.title, "PressCockpit")
+        XCTAssertEqual(workspace.window?.title, "New note")
         XCTAssertNil(workspace.window?.representedURL)
         XCTAssertNil(note.textView?.window)
     }

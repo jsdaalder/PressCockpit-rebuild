@@ -51,6 +51,70 @@ final class ProjectsNavigationTests: XCTestCase {
         XCTAssertEqual(workspace.selectedProject?.name, "A project")
         XCTAssertEqual(workspace.displayedPath?.lastPathComponent, "A project")
     }
+    func testOneHistoryCrossesPagesAndBranchesWithoutReplacingLiveEditor() async throws {
+        _ = NSApplication.shared
+        let root = try fixture()
+        let suite = "PressCockpit.GlobalHistory.\(UUID())"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"), preferences: preferences)
+        defer { workspace.activeNote?.close(); workspace.close(); preferences.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        workspace.startCapture()
+        let note = try XCTUnwrap(workspace.activeNote)
+        workspace.useProjectsRoot(root, remember: false)
+        try await waitFor { workspace.board?.projects.count == 2 }
+        workspace.showPage(.projects)
+        XCTAssertEqual(workspace.window?.title, "Projects · \(Calendar.current.component(.year, from: Date()))")
+        XCTAssertNil(workspace.window?.representedURL)
+        let back = await workspace.navigateWorkspaceHistory(by: -1)
+        XCTAssertTrue(back)
+        XCTAssertEqual(workspace.page, .notes)
+        let blank = try XCTUnwrap(workspace.activeNote)
+        workspace.newNote()
+        XCTAssertTrue(workspace.activeNote === blank, "Repeated blank capture is only a focus action")
+        let forward = await workspace.navigateWorkspaceHistory(by: 1)
+        XCTAssertTrue(forward)
+        XCTAssertEqual(workspace.page, .projects)
+        workspace.showPage(.docs)
+        let fromDocs = await workspace.navigateWorkspaceHistory(by: -1)
+        XCTAssertTrue(fromDocs)
+        XCTAssertEqual(workspace.page, .projects)
+        workspace.selectProject(try XCTUnwrap(workspace.board?.projects.first))
+        try await waitFor { workspace.selectedProject != nil && !workspace.canGoForward }
+        XCTAssertTrue(workspace.activeNote?.textView === blank.textView)
+        XCTAssertFalse(note.isDocumentEdited)
+    }
+    func testReplacedNoteHistoryRetainsCurrentDocumentAndIndex() async throws {
+        _ = NSApplication.shared
+        let root = try fixture()
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
+        let first = MarkdownDocument(), second = MarkdownDocument()
+        for (note, name) in [(first, "first.md"), (second, "second.md")] {
+            let url = root.appendingPathComponent(name)
+            try Data(name.utf8).write(to: url)
+            try note.read(from: Data(name.utf8), ofType: MarkdownDocument.markdownType)
+            note.fileURL = url; note.fileType = MarkdownDocument.markdownType
+            NSDocumentController.shared.addDocument(note)
+        }
+        defer { workspace.activeNote?.close(); workspace.close(); try? FileManager.default.removeItem(at: root) }
+        workspace.attach(first)
+        let openedFirst = await withCheckedContinuation { continuation in
+            workspace.openNote(first.fileURL!) { continuation.resume(returning: $0) }
+        }
+        XCTAssertTrue(openedFirst)
+        let openedSecond = await withCheckedContinuation { continuation in
+            workspace.openNote(second.fileURL!) { continuation.resume(returning: $0) }
+        }
+        XCTAssertTrue(openedSecond)
+        let firstURL = try XCTUnwrap(first.fileURL)
+        try FileManager.default.moveItem(at: firstURL, to: root.appendingPathComponent("removed-first.md"))
+        try Data("replacement".utf8).write(to: firstURL)
+        let restored = await workspace.navigateWorkspaceHistory(by: -1)
+        XCTAssertFalse(restored)
+        XCTAssertTrue(workspace.activeNote === second)
+        XCTAssertTrue(workspace.canGoBack)
+        XCTAssertFalse(workspace.canGoForward)
+        XCTAssertEqual(second.textView?.string, "second.md")
+    }
     func testHistoryRestoresFoldersBranchesAndRetainsDirtyEditor() async throws {
         _ = NSApplication.shared
         let root = try fixture()
