@@ -180,6 +180,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let editorContainer = NSView()
     private let yearPicker = NSPopUpButton()
     private let columnsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let categorySettingsButton = NSButton(title: "Categories…", target: nil, action: nil)
     private let newProjectButton = NSButton(title: "New project…", target: nil, action: nil)
     private let organiseButton = NSButton(title: "Organise folders…", target: nil, action: nil)
     private let boardColumns = NSStackView(), boardScroll = KanbanScrollView()
@@ -522,6 +523,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         newProjectButton.imagePosition = .imageLeading
         organiseButton.target = self
         organiseButton.action = #selector(showOrganisationPreview)
+        categorySettingsButton.target = self
+        categorySettingsButton.action = #selector(showCategorySettings(_:))
+        categorySettingsButton.setAccessibilityLabel("Manage project categories and column order")
         columnsMenu.identifier = NSUserInterfaceItemIdentifier("project-column-visibility")
         columnsMenu.setAccessibilityLabel("Visible project columns")
         columnsMenu.toolTip = "Show or hide kanban columns. Hidden columns keep their projects."
@@ -536,7 +540,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         refresh.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Refresh projects")
         refresh.setAccessibilityLabel("Refresh projects")
         refresh.toolTip = "Refresh projects"
-        for view in [yearPicker, organiseButton, columnsMenu, refresh, newProjectButton] { boardActions.addArrangedSubview(view) }
+        for view in [yearPicker, organiseButton, categorySettingsButton, columnsMenu, refresh, newProjectButton] { boardActions.addArrangedSubview(view) }
         boardActions.spacing = 8
         let toolbar = stack([heading, NSView(), boardActions])
         boardColumns.orientation = .horizontal
@@ -911,7 +915,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         observationIssue = nil
         guard let root else { return }
         isObservingProjects = true
-        folderObserver.observe(root: root, year: year) { [weak self] issue in
+        let categories = ProjectCategorySettings.load(for: root, preferences: preferences).columns
+        folderObserver.observe(root: root, year: year, categories: categories) { [weak self] issue in
             guard let self, generation == observationGeneration else { return }
             observationIssue = issue
             refreshBoard(automatically: true)
@@ -963,7 +968,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let selectedYear = url.lastPathComponent.count == 4 ? Int(url.lastPathComponent) : nil
         let isYear = selectedYear.map { (1000...9999).contains($0) } ?? false
         let candidateRoot = isYear ? url.deletingLastPathComponent() : url
-        _ = try await store.load(projectsRoot: candidateRoot, year: isYear ? selectedYear! : year)
+        _ = try await store.load(projectsRoot: candidateRoot, year: isYear ? selectedYear! : year,
+                                 categories: ProjectCategorySettings.load(for: candidateRoot, preferences: preferences).columns)
         guard generation == locationGeneration else { throw CancellationError() }
         useProjectsRoot(url)
     }
@@ -1027,12 +1033,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         loadGeneration += 1
         let generation = loadGeneration
         let year = year
+        let categories = ProjectCategorySettings.load(for: root, preferences: preferences).columns
         let historyRoots = Set(quickDraftRoots + [notesCollectionRoot])
         if !automatically { message.stringValue = "Loading project folders…" }
         newProjectButton.isEnabled = false
         loadTask = Task { [weak self, store, notesStore, historyRoots] in
             do {
-                let loaded = try await store.load(projectsRoot: root, year: year)
+                let loaded = try await store.load(projectsRoot: root, year: year, categories: categories)
                 guard !Task.isCancelled, let self, generation == loadGeneration else { return }
                 loadTask = nil
                 let changed = board?.projects != loaded.projects || board?.yearID != loaded.yearID || board?.years != loaded.years
@@ -1112,11 +1119,245 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private func organisationPromptWasDismissed(for yearID: String) -> Bool {
         (preferences.stringArray(forKey: "dismissedOrganisationPrompts") ?? []).contains(yearID)
     }
+
+    @objc private func showCategorySettings(_ sender: NSButton) {
+        guard let board, let root else { return }
+        let settings = ProjectCategorySettings.load(for: root, preferences: preferences)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let add = NSMenuItem(title: "Add category…", action: #selector(addProjectCategory), keyEquivalent: "")
+        add.target = self
+        menu.addItem(add)
+        let candidates = board.unregisteredCategories
+        let register = NSMenuItem(title: candidates.isEmpty ? "Register folder…" : "Register folder", action: nil, keyEquivalent: "")
+        let registerMenu = NSMenu()
+        registerMenu.autoenablesItems = false
+        if candidates.isEmpty {
+            let empty = NSMenuItem(title: "No unregistered category folders", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            registerMenu.addItem(empty)
+        } else {
+            for candidate in candidates {
+                let count = candidate.projectNames.count
+                let item = NSMenuItem(title: "\(candidate.url.lastPathComponent) · \(count) \(count == 1 ? "project" : "projects")…",
+                                      action: #selector(registerProjectCategoryFolder(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = candidate.url.path
+                registerMenu.addItem(item)
+            }
+        }
+        register.submenu = registerMenu
+        menu.addItem(register)
+        menu.addItem(.separator())
+        for (index, name) in settings.names.enumerated() {
+            let category = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+            let actions = NSMenu()
+            actions.autoenablesItems = false
+            let up = NSMenuItem(title: "Move Earlier", action: #selector(moveCategoryOrder(_:)), keyEquivalent: "")
+            up.target = self; up.tag = -1; up.representedObject = name; up.isEnabled = index > 0
+            actions.addItem(up)
+            let down = NSMenuItem(title: "Move Later", action: #selector(moveCategoryOrder(_:)), keyEquivalent: "")
+            down.target = self; down.tag = 1; down.representedObject = name; down.isEnabled = index < settings.names.count - 1
+            actions.addItem(down)
+            actions.addItem(.separator())
+            let rename = NSMenuItem(title: "Rename…", action: #selector(renameProjectCategory(_:)), keyEquivalent: "")
+            rename.target = self; rename.representedObject = name; rename.isEnabled = name.caseInsensitiveCompare(ProjectColumn.unsorted.rawValue) != .orderedSame
+            actions.addItem(rename)
+            let remove = NSMenuItem(title: "Remove from columns…", action: #selector(removeProjectCategory(_:)), keyEquivalent: "")
+            remove.target = self; remove.representedObject = name; remove.isEnabled = name.caseInsensitiveCompare(ProjectColumn.unsorted.rawValue) != .orderedSame
+            actions.addItem(remove)
+            category.submenu = actions
+            menu.addItem(category)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+    }
+
+    private func saveCategoryNames(_ names: [String]) {
+        let settings = ProjectCategorySettings.validated(names)
+        settings.save(for: root, preferences: preferences)
+        observeProjects()
+        refreshBoard()
+    }
+
+    @objc private func addProjectCategory() {
+        guard let board else { return }
+        let alert = NSAlert()
+        alert.messageText = "Add category"
+        alert.informativeText = "Add a column to this Projects root. It will be shared across the root’s years; missing year folders stay missing until you create one explicitly."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        field.placeholderString = "Category name"
+        field.setAccessibilityLabel("Category name")
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            guard let name = ProjectCategorySettings.validName(field.stringValue) else {
+                message.stringValue = "Choose a valid category name. Reserved note-storage folders cannot be categories."
+                return
+            }
+            var settings = ProjectCategorySettings.load(for: root, preferences: preferences)
+            if settings.names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                message.stringValue = "‘\(name)’ is already registered."
+                return
+            }
+            if let candidate = board.unregisteredCategories.first(where: { $0.url.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame }) {
+                register(candidate)
+                return
+            }
+            settings.names.append(name)
+            settings.save(for: root, preferences: preferences)
+            observeProjects(); refreshBoard()
+            guard board.isOrganised else { return }
+            let pathName = name.lowercased()
+            let confirm = NSAlert()
+            confirm.messageText = "Create an empty category folder?"
+            confirm.informativeText = "Create \(board.yearURL.appendingPathComponent(pathName).path) now? No project folders will be moved. Other years are unchanged."
+            confirm.addButton(withTitle: "Create folder")
+            confirm.addButton(withTitle: "Leave missing")
+            confirm.beginSheetModal(for: window!) { [weak self] answer in
+                guard answer == .alertFirstButtonReturn, let self else { return }
+                Task { [weak self, store] in
+                    do {
+                        let destination = try await store.createCategoryFolder(in: board, named: pathName)
+                        self?.message.stringValue = "Created empty category folder at \(destination.path)."
+                        self?.refreshBoard()
+                    } catch { self?.message.stringValue = "Could not create category folder: \(error.localizedDescription)" }
+                }
+            }
+        }
+    }
+
+    @objc private func registerProjectCategoryFolder(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String,
+              let candidate = board?.unregisteredCategories.first(where: { $0.url.path == path }) else { return }
+        register(candidate)
+    }
+
+    private func register(_ candidate: ProjectCategoryCandidate) {
+        guard let root else { return }
+        let alert = NSAlert()
+        alert.messageText = "Register category folder?"
+        alert.informativeText = "This adds the existing folder as a Projects column. Nothing will be moved, renamed, created, or deleted."
+        let detail = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 180))
+        detail.isEditable = false
+        detail.isRichText = false
+        detail.string = "\(candidate.url.path)\n\nDirect child project folders (\(candidate.projectNames.count)):\n" +
+            (candidate.projectNames.isEmpty ? "(none)" : candidate.projectNames.joined(separator: "\n"))
+        let scroll = NSScrollView(frame: detail.frame)
+        scroll.documentView = detail; scroll.hasVerticalScroller = true
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Register folder")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            guard let board, board.unregisteredCategories.contains(candidate) else { return }
+            Task { [weak self, store] in
+                do {
+                    try await store.validateCategoryCandidate(candidate, in: board)
+                    guard let self, self.root?.standardizedFileURL == root.standardizedFileURL else { return }
+                    var settings = ProjectCategorySettings.load(for: root, preferences: preferences)
+                    guard !settings.names.contains(where: { $0.caseInsensitiveCompare(candidate.url.lastPathComponent) == .orderedSame }) else { return }
+                    settings.names.append(candidate.url.lastPathComponent)
+                    saveCategoryNames(settings.names)
+                } catch { self?.message.stringValue = "Could not register category: \(error.localizedDescription)" }
+            }
+        }
+    }
+
+    @objc private func moveCategoryOrder(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let root else { return }
+        var settings = ProjectCategorySettings.load(for: root, preferences: preferences)
+        guard
+              let index = settings.names.firstIndex(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+        let destination = index + sender.tag
+        guard settings.names.indices.contains(destination) else { return }
+        settings.names.swapAt(index, destination)
+        saveCategoryNames(settings.names)
+    }
+
+    @objc private func renameProjectCategory(_ sender: NSMenuItem) {
+        guard let oldName = sender.representedObject as? String, oldName.caseInsensitiveCompare(ProjectColumn.unsorted.rawValue) != .orderedSame,
+              let root else { return }
+        let input = NSAlert()
+        input.messageText = "Rename category folder"
+        input.informativeText = "This physically renames the matching folder in every year under this Projects root. Review the complete preview before continuing."
+        let field = NSTextField(string: oldName)
+        field.frame = NSRect(x: 0, y: 0, width: 340, height: 24)
+        field.setAccessibilityLabel("New category name")
+        input.accessoryView = field
+        input.addButton(withTitle: "Preview…"); input.addButton(withTitle: "Cancel")
+        input.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self,
+                  let newName = ProjectCategorySettings.validName(field.stringValue), newName.caseInsensitiveCompare(oldName) != .orderedSame else { return }
+            Task { [weak self, store] in
+                do {
+                    let preview = try await store.categoryRenamePreview(root: root, oldName: oldName, newName: newName)
+                    guard let self else { return }
+                    guard !preview.years.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+                    let confirmation = NSAlert()
+                    confirmation.messageText = "Rename ‘\(oldName)’ to ‘\(newName)’?"
+                    let collisions = preview.years.filter(\.destinationExists)
+                    let blocked = !collisions.isEmpty || !preview.destinationConflicts.isEmpty
+                    let detail = preview.years.map { item in
+                        "\(item.yearURL.path)\n\(item.categoryURL.path) → \(item.yearURL.appendingPathComponent(newName).path)\nProjects: \(item.projectNames.isEmpty ? "(none)" : item.projectNames.joined(separator: ", "))\(item.destinationExists ? "\nCOLLISION: destination exists" : "")"
+                    }.joined(separator: "\n\n")
+                    let unpaired = preview.destinationConflicts.map(\.path).joined(separator: "\n")
+                    confirmation.informativeText = blocked ? "A destination already exists. Resolve the collision in Finder; no folders can be renamed.\n\n\(detail)\(unpaired.isEmpty ? "" : "\n\nUnpaired destination folders:\n\(unpaired)")" : "Every matching folder and its direct projects are listed. No project content or metadata is rewritten.\n\n\(detail)"
+                    confirmation.addButton(withTitle: blocked ? "OK" : "Rename folders")
+                    if !blocked { confirmation.addButton(withTitle: "Cancel") }
+                    confirmation.beginSheetModal(for: self.window!) { [weak self] answer in
+                        guard !blocked, answer == .alertFirstButtonReturn, let self else { return }
+                        Task { [weak self, store] in
+                            do {
+                                try await store.renameCategory(preview)
+                                guard let self else { return }
+                                var settings = ProjectCategorySettings.load(for: root, preferences: preferences)
+                                if let index = settings.names.firstIndex(where: { $0.caseInsensitiveCompare(oldName) == .orderedSame }) {
+                                    settings.names[index] = newName
+                                    settings.save(for: root, preferences: preferences)
+                                }
+                                self.message.stringValue = "Renamed ‘\(oldName)’ in \(preview.years.count) year(s)."
+                                observeProjects(); refreshBoard()
+                            } catch { self?.message.stringValue = "Could not rename category: \(error.localizedDescription)" }
+                        }
+                    }
+                } catch { self?.message.stringValue = "Could not preview category rename: \(error.localizedDescription)" }
+            }
+        }
+    }
+
+    @objc private func removeProjectCategory(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let root else { return }
+        Task { [weak self, store] in
+            do {
+                let blockers = try await store.categoryRemovalBlockers(root: root, name: name)
+                guard let self else { return }
+                if !blockers.isEmpty {
+                    let detail = blockers.map { "\(root.appendingPathComponent(String($0.year)).appendingPathComponent(name).path): \($0.projects.joined(separator: ", "))" }.joined(separator: "\n")
+                    message.stringValue = "Move projects out of ‘\(name)’ with the existing Move to actions before removing it. \(detail)"
+                    return
+                }
+                let alert = NSAlert()
+                alert.messageText = "Remove ‘\(name)’ from columns?"
+                alert.informativeText = "No projects are inside this category. The category will be unregistered; any empty Finder folders will remain in place."
+                alert.addButton(withTitle: "Remove from columns")
+                alert.addButton(withTitle: "Cancel")
+                alert.beginSheetModal(for: window!) { [weak self] response in
+                    guard response == .alertFirstButtonReturn else { return }
+                    guard let self else { return }
+                    var settings = ProjectCategorySettings.load(for: root, preferences: self.preferences)
+                    settings.names.removeAll { $0.caseInsensitiveCompare(name) == .orderedSame }
+                    self.saveCategoryNames(settings.names)
+                }
+            } catch { self?.message.stringValue = "Could not inspect category folders: \(error.localizedDescription)" }
+        }
+    }
     @objc private func showOrganisationPreview() {
         guard let board, board.needsOrganisation, let window, window.sheets.isEmpty,
               !isOrganising, !isCopying, !isOpening, !isCreatingProject else { return }
         offerOrganisation = false
-        let missing = ProjectColumn.allCases.filter { board.columnFolders[$0] == nil }.map(\.folderName)
+        let missing = board.categoryOrder.filter { board.columnFolders[$0] == nil }.map(\.folderName)
         let unsorted = board.columnFolders[.unsorted] ?? board.yearURL.appendingPathComponent("unsorted")
         let alert = NSAlert()
         alert.messageText = "Organise this year into kanban folders?"
@@ -1181,7 +1422,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         guard let name = sender.representedObject as? String, let column = ProjectColumn(folderName: name) else { return }
         if hiddenColumns.contains(column) { hiddenColumns.remove(column) }
         else { hiddenColumns.insert(column) }
-        preferences.set(hiddenColumns.map(\.folderName).sorted(), forKey: "hiddenProjectColumns")
+        preferences.set(hiddenColumns.map(\.rawValue).sorted(), forKey: "hiddenProjectColumns")
         renderBoard()
     }
     @objc private func showAllColumns() {
@@ -1190,11 +1431,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         renderBoard()
     }
     private func renderBoard() {
+        let columns = board?.categoryOrder ?? ProjectColumn.allCases
         columnsMenu.removeAllItems()
-        let count = hiddenColumns.count
+        let count = columns.filter(hiddenColumns.contains).count
         columnsMenu.addItem(withTitle: count == 0 ? "Columns" : "Columns · \(count) \(count == 1 ? "column" : "columns") hidden")
         columnsMenu.menu?.autoenablesItems = false
-        for column in ProjectColumn.allCases {
+        for column in columns {
             let item = NSMenuItem(title: column.rawValue, action: #selector(toggleColumnVisibility(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = column.folderName
@@ -1214,12 +1456,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         }
         projectTables = [:]
         columnWidths = []
-        if hiddenColumns.count == ProjectColumn.allCases.count {
+        if columns.allSatisfy(hiddenColumns.contains) {
             boardColumns.addArrangedSubview(NSTextField(labelWithString: "All columns are hidden. Choose Columns to show them."))
         }
-        for column in ProjectColumn.allCases where !hiddenColumns.contains(column) {
+        for column in columns where !hiddenColumns.contains(column) {
             let projects = board?.projects.filter { $0.column == column } ?? []
-            let title = NSTextField(labelWithString: "\(column.rawValue)  \(projects.count)")
+            let missing = board?.isOrganised == true && board?.columnFolders[column] == nil
+            let title = NSTextField(labelWithString: missing ? "\(column.rawValue) · missing" : "\(column.rawValue)  \(projects.count)")
             title.font = .boldSystemFont(ofSize: 13)
             let cards = ProjectCardTableView()
             configure(cards, label: "\(column.rawValue) projects", rowHeight: 88)
@@ -1246,7 +1489,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             item.representedObject = column.rawValue
             menu.addItem(item)
             let moves = NSMenu()
-            for destination in ProjectColumn.allCases {
+            for destination in columns {
                 let action = NSMenuItem(title: destination.rawValue, action: #selector(moveCard(_:)), keyEquivalent: "")
                 action.target = self
                 action.representedObject = [column.rawValue, destination.rawValue]
@@ -1383,6 +1626,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             ?? board.map { "\($0.projects.count) projects · \($0.yearURL.lastPathComponent)" }
             ?? "Choose a Projects folder to get started"
         boardActions.isHidden = selectedProject != nil
+        let moveColumns = board?.categoryOrder ?? ProjectColumn.allCases
+        if columnPicker.itemTitles != moveColumns.map(\.rawValue) {
+            columnPicker.removeAllItems()
+            columnPicker.addItems(withTitles: moveColumns.map(\.rawValue))
+        }
         columnPicker.selectItem(withTitle: (selectedProject?.column ?? .unsorted).rawValue)
         columnPicker.isEnabled = selectedProject != nil && board?.metadataIssue == nil && !isOrganising && !isProjectChangeInProgress
         projectMoveUndoButton.isHidden = !canUndoProjectMove
@@ -1563,7 +1811,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         updateNavigationChrome()
         defer { isNavigatingProjects = false; updateNavigationChrome() }
         do {
-            let loaded = try await store.load(projectsRoot: location.root, year: location.year)
+            let loaded = try await store.load(projectsRoot: location.root, year: location.year,
+                categories: ProjectCategorySettings.load(for: location.root, preferences: preferences).columns)
             guard loaded.yearID == location.yearID else { throw CocoaError(.fileNoSuchFile) }
             let project = loaded.projects.first { $0.id == location.project?.id }
             if location.project != nil && project == nil { throw CocoaError(.fileNoSuchFile) }
@@ -1645,10 +1894,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         columnPicker.isEnabled = false
         isProjectChangeInProgress = true
         updateContext()
+        let categories = board?.categoryOrder ?? ProjectColumn.allCases
         Task { [weak self, store] in
             defer { self?.isProjectChangeInProgress = false; self?.updateContext() }
             do {
-                let after = try await store.setColumn(column, for: project)
+                let after = try await store.setColumn(column, for: project, categories: categories)
                 guard let self else { return }
                 self.projectChange = ProjectChange(yearID: yearID, kind: .move, before: project, after: after)
                 self.pendingProjectMoveFeedback = "Moved ‘\(project.name)’ to \(after.column.rawValue)."
@@ -1696,12 +1946,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let target = redo ? change.after : change.before
         isProjectChangeInProgress = true
         updateContext()
+        let categories = board?.categoryOrder ?? ProjectColumn.allCases
         Task { [weak self, store] in
             defer { self?.isProjectChangeInProgress = false; self?.updateContext() }
             do {
                 let restored: ProjectFolder
                 if current.column != target.column {
-                    restored = try await store.setColumn(target.column, for: current)
+                    restored = try await store.setColumn(target.column, for: current, categories: categories)
                 } else if current.name != target.name {
                     restored = try await store.renameProject(current, to: target.name)
                 } else { return }

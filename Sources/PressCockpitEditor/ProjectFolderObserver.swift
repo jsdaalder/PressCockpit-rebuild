@@ -8,13 +8,14 @@ final class ProjectFolderObserver: @unchecked Sendable {
     private var pending: DispatchWorkItem?
     private var revision = 0
 
-    func observe(root: URL, year: Int, changed: @escaping @MainActor @Sendable (String?) -> Void) {
+    func observe(root: URL, year: Int, categories: [ProjectColumn] = ProjectColumn.allCases,
+                 changed: @escaping @MainActor @Sendable (String?) -> Void) {
         queue.async { [weak self] in
-            self?.bind(root: root, year: year, changed: changed)
+            self?.bind(root: root, year: year, categories: categories, changed: changed)
         }
     }
 
-    private func bind(root: URL, year: Int, changed: @escaping @MainActor @Sendable (String?) -> Void) {
+    private func bind(root: URL, year: Int, categories: [ProjectColumn], changed: @escaping @MainActor @Sendable (String?) -> Void) {
         pending?.cancel()
         revision += 1
         let revision = revision
@@ -29,7 +30,7 @@ final class ProjectFolderObserver: @unchecked Sendable {
             return info.isDirectory == true && info.isSymbolicLink != true && info.isAliasFile != true
         }),
            let entries = try? FileManager.default.contentsOfDirectory(at: yearURL, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
-            paths += entries.filter { ProjectColumn(folderName: $0.lastPathComponent) != nil }
+            paths += entries.filter { entry in categories.contains { $0.rawValue.caseInsensitiveCompare(entry.lastPathComponent) == .orderedSame } }
         }
         var issue: String?
         for (index, path) in paths.enumerated() {
@@ -51,7 +52,7 @@ final class ProjectFolderObserver: @unchecked Sendable {
                 self.pending?.cancel()
                 let work = DispatchWorkItem { [weak self] in
                     guard let self, self.revision == revision else { return }
-                    self.bind(root: root, year: year, changed: changed)
+                    self.bind(root: root, year: year, categories: categories, changed: changed)
                 }
                 self.pending = work
                 self.queue.asyncAfter(deadline: .now() + .milliseconds(150), execute: work)
