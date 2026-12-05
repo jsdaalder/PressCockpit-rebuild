@@ -45,11 +45,13 @@ final class WorkspaceNavigationButton: NSButton {
 
 @MainActor
 final class ProjectCardCell: NSTableCellView {
+    var isValidProjectDropTarget = false { didSet { needsDisplay = true } }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         let title = NSTextField(wrappingLabelWithString: "")
         title.font = .systemFont(ofSize: 12, weight: .medium)
-        title.maximumNumberOfLines = 2
+        title.maximumNumberOfLines = 3
         title.lineBreakMode = .byWordWrapping
         textField = title
         let folder = NSImageView(image: NSImage(systemSymbolName: "folder", accessibilityDescription: nil)!)
@@ -69,9 +71,9 @@ final class ProjectCardCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 4), xRadius: 5, yRadius: 5)
-        WorkspaceAppearance.paper.setFill()
+        (isValidProjectDropTarget ? WorkspaceAppearance.orange.withAlphaComponent(0.15) : WorkspaceAppearance.paper).setFill()
         shape.fill()
-        NSColor.separatorColor.setStroke()
+        (isValidProjectDropTarget ? WorkspaceAppearance.orange : NSColor.separatorColor).setStroke()
         shape.lineWidth = 0.5
         shape.stroke()
         super.draw(dirtyRect)

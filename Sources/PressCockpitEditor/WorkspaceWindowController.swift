@@ -12,6 +12,14 @@ private final class CloseDecision: NSObject {
 
 @MainActor
 final class ProjectCardTableView: NSTableView {
+    var isValidProjectDropTarget = false {
+        didSet {
+            guard oldValue != isValidProjectDropTarget else { return }
+            backgroundColor = isValidProjectDropTarget ? WorkspaceAppearance.orange.withAlphaComponent(0.10) : .clear
+            reloadData()
+        }
+    }
+
     override func keyDown(with event: NSEvent) {
         if (event.keyCode == 36 || event.keyCode == 76), selectedRow >= 0,
            let action {
@@ -19,6 +27,11 @@ final class ProjectCardTableView: NSTableView {
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        super.draggingExited(sender)
+        isValidProjectDropTarget = false
     }
 }
 
@@ -70,18 +83,22 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private var isCreatingProject = false
     private var isOrganising = false
     private var isProjectChangeInProgress = false
+    private enum ProjectChangeKind: Equatable { case move, rename }
     private struct ProjectChange {
         let yearID: String
+        let kind: ProjectChangeKind
         var before: ProjectFolder
         var after: ProjectFolder
         var isUndone = false
     }
     private var projectChange: ProjectChange?
+    private var pendingProjectMoveFeedback: String?
     private var offerOrganisation = false
     private var organisationIssue: String?
     private var pendingProjectName = ""
     private var isRendering = false
     private let message = NSTextField(wrappingLabelWithString: "")
+    private let projectMoveUndoButton = NSButton(title: "Undo move", target: nil, action: nil)
     private let notesPage = NSView(), projectsPage = NSView()
     private let notesNav = WorkspaceNavigationButton(title: "Quick Notes", target: nil, action: nil)
     private let projectsNav = WorkspaceNavigationButton(title: "Projects", target: nil, action: nil)
@@ -136,9 +153,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     var canUndoProjectChange: Bool {
         page == .projects && !isProjectChangeInProgress && projectChangeIsApplicable(redo: false)
     }
+    var projectStatusMessage: String { message.stringValue }
+    var showsProjectMoveUndo: Bool { !projectMoveUndoButton.isHidden }
     var canRedoProjectChange: Bool {
         page == .projects && !isProjectChangeInProgress && projectChangeIsApplicable(redo: true)
     }
+    private var canUndoProjectMove: Bool { projectChange?.kind == .move && canUndoProjectChange }
     var canUndoActiveNote: Bool { activeNote?.undoManager?.canUndo ?? false }
     var canRedoActiveNote: Bool { activeNote?.undoManager?.canRedo ?? false }
     var displayedPath: URL? { pathControl.url }
@@ -352,8 +372,17 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         message.font = .systemFont(ofSize: 12)
         message.textColor = .secondaryLabelColor
         message.setAccessibilityLabel("Workspace status")
+        let statusRow = stack([message, projectMoveUndoButton])
+        statusRow.alignment = .centerY
+        statusRow.spacing = 8
+        message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        projectMoveUndoButton.title = "Undo move"
+        projectMoveUndoButton.target = self
+        projectMoveUndoButton.action = #selector(undoProjectChangeAction)
+        projectMoveUndoButton.controlSize = .small
+        projectMoveUndoButton.isHidden = true
         let statusContainer = NSView()
-        pin(message, in: statusContainer, inset: 8)
+        pin(statusRow, in: statusContainer, inset: 8)
         let right = stack([headerContainer, pageContainer, statusContainer, footerContainer], vertical: true)
         right.spacing = 0
         fillWidths(right)
@@ -1006,7 +1035,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                     }
                     sourceProject = updated
                 }
-                if !automatically || changed || organisationIssue != nil || observationIssue != nil || loaded.metadataIssue != nil {
+                if let feedback = pendingProjectMoveFeedback {
+                    message.stringValue = feedback
+                    pendingProjectMoveFeedback = nil
+                } else if !automatically || changed || organisationIssue != nil || observationIssue != nil || loaded.metadataIssue != nil {
                     message.stringValue =
                         organisationIssue ?? observationIssue ?? loaded.metadataIssue ?? ""
                 }
@@ -1032,6 +1064,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             } catch is CancellationError {} catch {
                 guard let self, generation == loadGeneration else { return }
                 loadTask = nil
+                pendingProjectMoveFeedback = nil
                 board = nil
                 selectedProject = nil
                 currentDirectory = nil
@@ -1162,7 +1195,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             let title = NSTextField(labelWithString: "\(column.rawValue)  \(projects.count)")
             title.font = .boldSystemFont(ofSize: 13)
             let cards = ProjectCardTableView()
-            configure(cards, label: "\(column.rawValue) projects", rowHeight: 72)
+            configure(cards, label: "\(column.rawValue) projects", rowHeight: 88)
             cards.backgroundColor = .clear
             cards.intercellSpacing = NSSize(width: 0, height: 4)
             cards.selectionHighlightStyle = .regular
@@ -1325,6 +1358,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         boardActions.isHidden = selectedProject != nil
         columnPicker.selectItem(withTitle: (selectedProject?.column ?? .unsorted).rawValue)
         columnPicker.isEnabled = selectedProject != nil && board?.metadataIssue == nil && !isOrganising && !isProjectChangeInProgress
+        projectMoveUndoButton.isHidden = !canUndoProjectMove
         renameProjectButton.isEnabled = selectedProject != nil && !isProjectChangeInProgress && !isOrganising
         finderButton.isEnabled = selectedProject != nil
         boardScroll.isHidden = selectedProject != nil
@@ -1588,7 +1622,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             do {
                 let after = try await store.setColumn(column, for: project)
                 guard let self else { return }
-                self.projectChange = ProjectChange(yearID: yearID, before: project, after: after)
+                self.projectChange = ProjectChange(yearID: yearID, kind: .move, before: project, after: after)
+                self.pendingProjectMoveFeedback = "Moved ‘\(project.name)’ to \(after.column.rawValue)."
                 self.refreshBoard()
             } catch {
                 self?.message.stringValue = "Could not change column: \(error.localizedDescription)"
@@ -1616,7 +1651,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             do {
                 let after = try await store.renameProject(project, to: field.stringValue)
                 guard let self else { return }
-                self.projectChange = ProjectChange(yearID: yearID, before: project, after: after)
+                self.projectChange = ProjectChange(yearID: yearID, kind: .rename, before: project, after: after)
                 self.refreshBoard()
             } catch {
                 self?.message.stringValue = "Could not rename project: \(error.localizedDescription)"
@@ -1647,6 +1682,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 updated.isUndone = !redo
                 if redo { updated.after = restored } else { updated.before = restored }
                 self.projectChange = updated
+                if change.kind == .move {
+                    self.pendingProjectMoveFeedback = "Moved ‘\(restored.name)’ to \(restored.column.rawValue)."
+                }
                 self.refreshBoard()
             } catch {
                 self?.message.stringValue = "Could not \(redo ? "redo" : "undo") project change: \(error.localizedDescription)"
@@ -1654,6 +1692,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             }
         }
     }
+    @objc private func undoProjectChangeAction() { undoProjectChange() }
     @objc private func openProjectInFinder() {
         if let project = selectedProject { NSWorkspace.shared.open(project.url) }
     }
@@ -2053,6 +2092,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             cell.toolTip = projects[row].name
             cell.textField?.toolTip = projects[row].name
             cell.setAccessibilityLabel(projects[row].name)
+            cell.isValidProjectDropTarget = (tableView as? ProjectCardTableView)?.isValidProjectDropTarget == true
             return cell
         }
         let identifier = NSUserInterfaceItemIdentifier(tableView === notesTable ? "note" : "file")
@@ -2227,8 +2267,15 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
         proposedDropOperation dropOperation: NSTableView.DropOperation
     ) -> NSDragOperation {
-        guard projectTables[tableView] != nil, droppedProject(info) != nil else { return [] }
+        guard let target = tableView as? ProjectCardTableView,
+              let project = droppedProject(info),
+              let column = ProjectColumn(rawValue: tableView.identifier?.rawValue ?? ""),
+              project.column != column, !isProjectChangeInProgress, !isOrganising else {
+            (tableView as? ProjectCardTableView)?.isValidProjectDropTarget = false
+            return []
+        }
         tableView.setDropRow(-1, dropOperation: .on)
+        target.isValidProjectDropTarget = true
         return .move
     }
     func tableView(
@@ -2236,8 +2283,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         dropOperation: NSTableView.DropOperation
     ) -> Bool {
         guard let project = droppedProject(info),
-            let column = ProjectColumn(rawValue: tableView.identifier?.rawValue ?? "")
+            let column = ProjectColumn(rawValue: tableView.identifier?.rawValue ?? ""),
+            project.column != column, !isProjectChangeInProgress, !isOrganising
         else { return false }
+        (tableView as? ProjectCardTableView)?.isValidProjectDropTarget = false
         move(project, to: column)
         return true
     }
