@@ -2,7 +2,7 @@
 
 A small native macOS app with two pages: **Quick Notes** for capture and writing, and **Projects** for a Finder-led folder kanban. They share the same Markdown editor and safe native document persistence. Version 1.0.0 / build 24 has no external package dependencies.
 
-The authoritative product decisions and handover live in the [planning project](../../../Projects/2026/unsorted/presscockpit_rebuild/START_HERE.md). All application code, tests, and build files belong here. The code remote is private. No legacy app runtime or migration is involved.
+The authoritative product decisions and handover live in the [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md). All application code, tests, and build files belong here. The code remote is private. No legacy app runtime or migration is involved.
 
 ## Run
 
