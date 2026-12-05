@@ -1,0 +1,22 @@
+#!/bin/zsh
+set -euo pipefail
+
+repo_root=$(git rev-parse --show-toplevel)
+build_root="$HOME/Library/Caches/PressCockpit"
+tool_root="$build_root/tools/gitleaks-8.30.1"
+scanner="$tool_root/gitleaks"
+rules="$tool_root/presscockpit-rules.toml"
+
+for checked_dir in "$HOME" "$HOME/Library" "$HOME/Library/Caches" "$build_root" "$build_root/tools" "$tool_root"; do
+    [[ -d "$checked_dir" && ! -L "$checked_dir" ]] || { print -u2 "Secret scan blocked: unsafe local tool directory."; exit 1; }
+    [[ $(stat -f %u "$checked_dir") == $(id -u) || $(stat -f %u "$checked_dir") == 0 ]] || { print -u2 "Secret scan blocked: unsafe local tool owner."; exit 1; }
+    mode=$(stat -f %Lp "$checked_dir")
+    [[ $(( 8#$mode & 8#022 )) -eq 0 ]] || { print -u2 "Secret scan blocked: writable local tool parent."; exit 1; }
+done
+[[ $(stat -f %Lp "$build_root") == 700 && $(stat -f %Lp "$build_root/tools") == 700 && $(stat -f %Lp "$tool_root") == 700 ]] || { print -u2 "Secret scan blocked: local tool permissions are unsafe."; exit 1; }
+[[ -x "$scanner" && -f "$scanner" && ! -L "$scanner" && $(stat -f %u "$scanner") == $(id -u) ]] || { print -u2 "Secret scan blocked: install the pinned local Gitleaks tool first."; exit 1; }
+[[ -f "$rules" && ! -L "$rules" ]] || { print -u2 "Secret scan blocked: trusted rules are missing."; exit 1; }
+[[ $(stat -f %u "$rules") == $(id -u) && $(stat -f %Lp "$rules") == 400 ]] || { print -u2 "Secret scan blocked: trusted rules are writable or unsafe."; exit 1; }
+"$scanner" version 2>/dev/null | grep '8\.30\.1' >/dev/null || { print -u2 "Secret scan blocked: the local scanner version is not 8.30.1."; exit 1; }
+
+env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$scanner" git --staged --ignore-gitleaks-allow --redact --no-banner --config "$rules" "$repo_root"

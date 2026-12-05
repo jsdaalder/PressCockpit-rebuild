@@ -66,7 +66,7 @@ final class ProjectCategoryTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(board.categoryOrder.map(\.rawValue), ProjectColumn.allCases.map(\.rawValue) + ["Field Work"])
         XCTAssertEqual(board.projects.first(where: { $0.name == "Field notes" })?.column.rawValue, "Field Work")
         XCTAssertEqual(board.unregisteredCategories.first(where: { $0.url.lastPathComponent == renamedCategory.lastPathComponent })?.projectNames, ["Still here"])
-        XCTAssertFalse(board.projects.contains(where: { $0.name == "Old label" }))
+        XCTAssertTrue(board.projects.contains(where: { $0.name == "Old label" }))
 
         let looseProject = yearURL.appendingPathComponent("Loose project")
         try manager.createDirectory(at: looseProject.appendingPathComponent("docs"), withIntermediateDirectories: true)

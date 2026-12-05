@@ -34,7 +34,7 @@ From this repository, run:
 scripts/run-editor.sh
 ```
 
-The script builds and opens the app. It stores build files in `/private/tmp/presscockpit-rebuild`, outside the synced project folders. Quit and reopen the app after rebuilding to use the new version.
+The script builds and opens the app. Build products and local tools live in the owner-private `~/Library/Caches/PressCockpit` directory, outside synced project folders. The scripts reject unsafe ownership, permissions and symlinks before writing or launching. Quit and reopen the app after rebuilding to use the new version.
 
 By default, the app uses the configured Projects folder and saves new notes to the configured notes folder. To use a local-only workspace, pass local folders for both projects and new notes:
 
@@ -66,6 +66,23 @@ scripts/check-ui.sh
 
 It uses fictional in-memory content and its own app identity. It does not change the working app or its files. The [reference notes](Experiments/2026-12-05-design-system/README.md) describe the review states, checks and remaining production-adoption gate. Build output stays under `/private/tmp`.
 
+## Local secret scanning
+
+Install the pinned Gitleaks 8.30.1 scanner and repository-local hooks with:
+
+```sh
+scripts/install-gitleaks.sh
+scripts/install-hooks.sh
+```
+
+The installer verifies the official macOS arm64 archive SHA-256 before extracting it into the private cache. Pre-commit scans the staged index; pre-push scans outgoing commit history and annotated tag messages. Both use Gitleaks built-in rules with redacted output and fail closed if the scanner is missing or fails. The hook installer leaves existing hooks and `core.hooksPath` settings untouched; if either already exists, it stops and asks for manual composition. Re-run neither installer as a way to replace a different existing version or hook.
+
+Secret scanning does not find every credential and does not cover all personal information. Before sharing source or screenshots, manually inspect personal paths and account identifiers, private project details, screenshots, logs and embedded documents. See [SECURITY_AND_PROVENANCE.md](SECURITY_AND_PROVENANCE.md).
+
 ## Project layout
 
 All app source, tests, and build files are in this repository. Product planning lives in the companion [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md). The code repository is private; its source is not published publicly.
+
+## License
+
+PressCockpit is licensed under the MIT License; see [LICENSE](LICENSE). The license does not grant trademark rights to Follow the Money names or marks.
