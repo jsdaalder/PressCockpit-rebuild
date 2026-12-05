@@ -1022,7 +1022,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                     refreshNotes()
                 }
                 if offerOrganisation, page == .projects, window?.isVisible == true {
-                    if loaded.needsOrganisation { showOrganisationPreview() }
+                    if loaded.needsOrganisation && !organisationPromptWasDismissed(for: loaded.yearID) {
+                        showOrganisationPreview()
+                    }
                     else { offerOrganisation = false }
                 }
             } catch is CancellationError {} catch {
@@ -1044,6 +1046,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         if url.standardizedFileURL == source.standardizedFileURL { return destination }
         guard path.hasPrefix(prefix) else { return nil }
         return destination.appendingPathComponent(String(path.dropFirst(prefix.count)))
+    }
+    private func organisationPromptWasDismissed(for yearID: String) -> Bool {
+        (preferences.stringArray(forKey: "dismissedOrganisationPrompts") ?? []).contains(yearID)
     }
     @objc private func showOrganisationPreview() {
         guard let board, board.needsOrganisation, let window, window.sheets.isEmpty,
@@ -1069,17 +1074,35 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let scroll = NSScrollView(frame: text.frame)
         scroll.documentView = text
         scroll.hasVerticalScroller = true
-        alert.accessoryView = scroll
+        let remember = NSButton(checkboxWithTitle: "Remember this choice for this year", target: nil, action: nil)
+        remember.setAccessibilityLabel("Remember declining organisation for this year")
+        let accessory = NSStackView(views: [scroll, remember])
+        accessory.orientation = .vertical
+        accessory.alignment = .leading
+        accessory.spacing = 8
+        accessory.setFrameSize(NSSize(width: 500, height: 210))
+        scroll.setFrameSize(NSSize(width: 500, height: 180))
+        alert.accessoryView = accessory
         alert.addButton(withTitle: "Organise folders")
         alert.addButton(withTitle: "Not now")
         alert.buttons[0].keyEquivalent = ""
         alert.buttons[1].keyEquivalent = "\r"
         alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { self?.organiseProjects(in: board) }
+            guard let self else { return }
+            if response == .alertFirstButtonReturn {
+                organiseProjects(in: board)
+            } else if remember.state == .on {
+                var dismissed = Set(preferences.stringArray(forKey: "dismissedOrganisationPrompts") ?? [])
+                dismissed.insert(board.yearID)
+                preferences.set(dismissed.sorted(), forKey: "dismissedOrganisationPrompts")
+            }
         }
     }
     func organiseProjects(in target: ProjectBoard) {
         guard !isOrganising else { return }
+        var dismissed = Set(preferences.stringArray(forKey: "dismissedOrganisationPrompts") ?? [])
+        dismissed.remove(target.yearID)
+        preferences.set(dismissed.sorted(), forKey: "dismissedOrganisationPrompts")
         isOrganising = true
         organisationIssue = nil
         updateContext()

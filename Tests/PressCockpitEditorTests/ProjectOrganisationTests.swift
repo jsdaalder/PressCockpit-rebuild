@@ -55,6 +55,24 @@ final class ProjectOrganisationTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: yearURL.appendingPathComponent(".presscockpit-board.json"), encoding: .utf8), "old metadata is ignored")
     }
 
+    func testNoteStorageFoldersAreNeverBoardCategoriesOrProjects() async throws {
+        let root = try fixture(); defer { try? manager.removeItem(at: root) }
+        let yearURL = root.appendingPathComponent(String(year))
+        let docs = yearURL.appendingPathComponent("unassigned_docs")
+        let notes = yearURL.appendingPathComponent("unassigned_notes")
+        try manager.createDirectory(at: docs, withIntermediateDirectories: false)
+        try manager.createDirectory(at: notes, withIntermediateDirectories: false)
+        try Data("preserve document".utf8).write(to: docs.appendingPathComponent("Report.pdf"))
+        try Data("preserve note".utf8).write(to: notes.appendingPathComponent("Capture.md"))
+
+        let board = try await ProjectStore().load(projectsRoot: root, year: year)
+
+        XCTAssertEqual(board.projects.map(\.name), ["Loose project"])
+        XCTAssertFalse(board.columnFolders.keys.contains { ["unassigned_docs", "unassigned_notes"].contains($0.folderName) })
+        XCTAssertEqual(try Data(contentsOf: docs.appendingPathComponent("Report.pdf")), Data("preserve document".utf8))
+        XCTAssertEqual(try Data(contentsOf: notes.appendingPathComponent("Capture.md")), Data("preserve note".utf8))
+    }
+
     func testOrganisationMovesOnlyLooseProjectsAndCreationUsesUnsorted() async throws {
         let root = try fixture(); defer { try? manager.removeItem(at: root) }
         let store = ProjectStore(), original = try await store.load(projectsRoot: root, year: year)
@@ -198,6 +216,44 @@ final class ProjectOrganisationTests: XCTestCase {
         XCTAssertEqual(note.textView?.string, "Protected phone notes")
         XCTAssertTrue(note.undoManager!.canUndo)
         let saved = await note.protectDraft(); XCTAssertTrue(saved)
+    }
+
+    func testRememberedOrganisationDeclineSurvivesWorkspaceRelaunchAndCanBeReopened() async throws {
+        let root = try fixture(); defer { try? manager.removeItem(at: root) }
+        let suiteName = "PressCockpit.FR020.\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+
+        let first = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"), preferences: preferences)
+        first.present()
+        first.useProjectsRoot(root)
+        first.showPage(.projects)
+        try await waitUntil { first.window?.sheets.isEmpty == false }
+        let firstSheet = try XCTUnwrap(first.window?.sheets.first?.contentView)
+        let checkbox = try XCTUnwrap(button("Remember this choice for this year", in: firstSheet))
+        checkbox.state = .on
+        button("Not now", in: firstSheet)!.performClick(nil)
+        try await waitUntil { first.window?.sheets.isEmpty == true }
+        XCTAssertEqual(preferences.stringArray(forKey: "dismissedOrganisationPrompts"), [try XCTUnwrap(first.board?.yearID)])
+        first.close()
+
+        let relaunched = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"), preferences: preferences)
+        relaunched.present()
+        relaunched.useProjectsRoot(root)
+        relaunched.showPage(.projects)
+        defer { relaunched.close() }
+        try await waitUntil { relaunched.board != nil }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(relaunched.window?.sheets.isEmpty == true)
+        XCTAssertTrue(button("Organise folders…", in: relaunched.window!.contentView!)?.isEnabled == true,
+                       "The manual organisation action remains available after remembering the decline")
+        button("Organise folders…", in: relaunched.window!.contentView!)!.performClick(nil)
+        try await waitUntil { relaunched.window?.sheets.isEmpty == false }
+        XCTAssertFalse(manager.fileExists(atPath: root.appendingPathComponent("\(year)/unsorted").path))
+        button("Organise folders", in: relaunched.window!.sheets.first!.contentView!)!.performClick(nil)
+        try await waitUntil { relaunched.board?.needsOrganisation == false }
+        XCTAssertFalse(preferences.stringArray(forKey: "dismissedOrganisationPrompts")?.contains(try XCTUnwrap(relaunched.board?.yearID)) == true)
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("\(year)/unsorted/Loose project/docs/Note.md"), encoding: .utf8), "keep exactly\r\n")
     }
 
     func testOrganisationAndColumnMoveKeepDirtyFiledNoteAndRecentWorking() async throws {

@@ -49,6 +49,7 @@ struct ProjectFile: Sendable {
 }
 
 actor ProjectStore {
+    private nonisolated static let noteStorageFolders: Set<String> = ["unassigned_docs", "unassigned_notes"]
     private struct State: Codable {
         var version = 1
         var projects: [String: ProjectColumn] = [:]
@@ -138,6 +139,7 @@ actor ProjectStore {
                                                      options: [.skipsHiddenFiles])
         var columnFolders: [ProjectColumn: URL] = [:]
         for folder in folders {
+            if Self.noteStorageFolders.contains(folder.lastPathComponent.lowercased()) { continue }
             guard let column = ProjectColumn(folderName: folder.lastPathComponent) else { continue }
             try requireDirectory(folder)
             guard columnFolders[column] == nil else { throw problem("More than one folder represents \(column.rawValue). Resolve the duplicate folders in Finder first.") }
@@ -154,6 +156,7 @@ actor ProjectStore {
                 at: directory, includingPropertiesForKeys: Array(directoryKeys), options: [.skipsHiddenFiles])
             for folder in entries {
                 try Task.checkCancellation()
+                if directory == yearURL, Self.noteStorageFolders.contains(folder.lastPathComponent.lowercased()) { continue }
                 if directory == yearURL, ProjectColumn(folderName: folder.lastPathComponent) != nil { continue }
                 let info = try folder.resourceValues(forKeys: directoryKeys)
                 guard info.isDirectory == true, info.isSymbolicLink != true, info.isAliasFile != true else { continue }
