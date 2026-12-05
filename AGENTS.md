@@ -40,3 +40,12 @@ Build 10 (2026-11-15): observe only the selected year, Projects root and its par
 Build 12 (2026-11-16): organised years use Projects/<year>/{unsorted,ideas,research,editing,done,discarded}/<project> as the status source. Read existing layouts directly. Only explicit acceptance of an exact in-app preview creates missing categories and moves loose directories into unsorted; preserve categorised projects, loose/hidden files and old JSON. Not now leaves the filesystem unchanged; flat-year metadata behaviour remains available until opt-in. Drag/drop/column changes in an organised year physically move the project exclusively; no overwrite, merge, copy/delete or generic migration. New project uses unsorted. Bound observation to root/year/parent and the six category directories. Preserve native dirty editor/Undo/Save and version-2 Recent references across same-year moves, including offline. This supersedes earlier metadata-only/no-project-moves restrictions for this narrow user request.
 
 This code repository and its companion planning project are the active pair. Use these repositories for new work; do not use archived backups.
+
+## Maintained visual system
+
+The user approved the native reference patterns in `Experiments/2026-12-05-design-system` after reviewing candidate 1. The companion planning project's `Designs/visual-system.md` owns the presentation contract and brand/HIG sources. Keep product behavior in PRODUCT.md.
+
+- Use `WorkspaceAppearance` roles and `WorkspaceComponents` for interface typography, color, document headers, rows and feedback. Keep native controls, focus/selection and sidebar/toolbar behavior. Do not copy private palettes or font sizes into new views.
+- Run `scripts/check-ui.sh` for UI changes. It scans every app source file, checks native reference states and runs production regressions. Generated document-template typography in ProjectStore is not interface styling; the check names that one exception explicitly.
+- Provide native before/after captures with source revision, OS/SDK, appearance and affected state. Keep generated captures outside Git. Existing approved-pattern changes need checks and evidence; new patterns, role values, navigation conventions or exceptions require user review. Never update a reference simply to conceal a failure.
+- Preserve native document Save/Undo and file safety. Report incomplete manual accessibility/drag/OS checks and known FR-022 separately; do not claim a clean full suite when that test fails.

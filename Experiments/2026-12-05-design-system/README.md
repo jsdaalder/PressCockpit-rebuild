@@ -1,44 +1,39 @@
-# Native design reference — candidate 1
+# Native design system — candidate 1 adopted
 
-This is the first review checkpoint in the approved design-system plan. It is not the working app and is not production adoption. The production toolbar/sidebar, save-state integration, global history and whole-app style enforcement remain pending review of the new patterns.
+The user approved the connected native reference gallery from commits `8f3aa96` and `b7611b0`. The production app now uses the shared roles, document header, rows and feedback, a native sidebar/toolbar and one session history across Quick Notes, Projects and Docs. Product scope, file operations and D1 remain unchanged. Docs inherits the shell and role substitutions; its contents were not redesigned.
 
-The reference builds the proposed `WorkspaceAppearance` roles and `WorkspaceComponents` directly, using AppKit toolbar/sidebar, document header, rows and feedback. Fictional data stays in memory. It does not construct production stores/documents, access the working app's preferences, or perform file operations. System/AppKit appearance preferences still apply normally. Docs appears in the shared frame, in its current sidebar order, but its contents are outside this reference.
-
-From this worktree:
+## Run and verify
 
 ```sh
 scripts/run-design-preview.sh
+scripts/run-workspace-review.sh
 scripts/check-ui.sh
 ```
 
-The first command builds and opens **PressCockpit Design Preview**, with its own bundle identifier `nl.presscockpit.design-preview`. Use **Review** for capture/reopen/project-note/board/folder/empty/loading/partial/error/move-feedback states, **View** for light/dark and minimum/wide windows, and **Cmd-F** to restore/focus search. Buttons representing file operations show the preview explanation rather than touching files. Typing is disposable; no actual save/filing behavior is simulated as filesystem work.
+The reference is an in-memory presentation fixture with 16 Review-menu states: capture, reopened/project notes, board, root/docs/nested folders, empty/search-empty/loading/partial/error and move feedback. It uses its own app identity and no production stores/documents/preferences.
 
-`scripts/run-design-preview.sh --build` only builds/packages and prints the app path. The preview and compiler cache live in `/private/tmp/presscockpit-design-preview`; no generated files belong in Git. Its executable is replaced atomically to retain any running process's mapped binary. The normal application bundle and user session are not rebuilt or restarted.
+Workspace Review runs the actual controller and stores against disposable fictional files under a unique `presscockpit-workspace-review-<UUID>` temporary directory, with bundle ID `nl.presscockpit.workspace-review` and a separate preference suite. It never restores the user's working workspace. File actions in this app operate on its synthetic files; reference actions only explain their purpose. Both scripts accept `--build` to package without launching. Build products use validated owner-private cache subdirectories, following the main build safeguards; captures stay outside Git.
 
-## Checks and boundaries
+The UI gate scans every app source and the reference for explicit fonts/custom color constructors outside `WorkspaceAppearance`. Generated DOCX template typography in ProjectStore is its one explicit exception, because it is not interface styling. A negative probe verified that a new source file with an explicit font fails before compilation. The probe was removed before delivery.
 
-`scripts/check-ui.sh` rejects explicit font sizes/custom color constructors in the shared component/reference implementation outside the appearance definitions, then runs the native reference checks. Its style guard is deliberately limited to the newly adopted reference files; existing app views are not claimed to conform before production adoption. Expand the guard during that adoption instead of allowing new exceptions.
+Reference checks cover all 16 scenarios at 1080/1380-point widths in light/dark: stable capture/editor geometry, visible filename space, board viewport, file alignment, distinct partial/error/search states, fixture history branching and hidden-list keyboard restoration. Production tests cover native document/file behavior and the real session history, including cross-page branching, missing/replaced destinations and retained live editor/Undo. The reference's fixture history is not used by the app.
 
-The check walks all 16 scenarios at 1080/1380-point widths, each in light/dark appearance. It checks untouched capture/filename/selection, visible filename-field geometry, stable writing geometry, a usable board viewport, distinct partial/error feedback, search-empty presentation, file-cell alignment, fixture Back/Forward branching and keyboard restoration of the hidden list. This validates the reference presentation, not production document persistence or global history.
+The GitHub workflow invokes the same UI gate after push; remote CI has not run. Set `PRESSCOCKPIT_BUILD_ROOT` for an isolated checkout's build/cache directory. The ordinary gate explicitly excludes only the already parked FR-022 Finder/Recent test. To include it:
 
-The isolated app release build passed. Two existing production checks passed (2 tests, 0 failures, 0.708 seconds):
+```sh
+PRESSCOCKPIT_INCLUDE_FR022=1 scripts/check-ui.sh
+```
 
-- `WorkspaceTests.testBoardSelectionAndRefreshKeepTheSameEditorAndUndo`
-- `WorkspaceTests.testQuickNoteControlsStayInPlaceAndMoreCombinesListAndFileActions`
+## Results and limitations
 
-The build emitted the existing `NSDocument.init()` actor-isolation warning. The full suite was not repeated for this unused-component/reference slice; known FR-022 remains separately parked. No claim is made that the production app already uses these components or has a unified history.
+Final merged gate: **119 tests executed, two opt-in benchmarks skipped, zero failures, 44.428 seconds**. Main’s current security/license and loose-project changes are retained. The build-directory safety checks also pass. An earlier unrestricted full run executed 119 tests with two opt-in skips and two failure reports, both from FR-022's known observation timeout/XCTest transition. No clean full-suite claim is made. Release compilation and shell/diff checks pass; the existing `NSDocument.init()` actor-isolation warning remains.
 
-A negative probe also verified that adding an explicit font size outside the role definitions makes `scripts/check-ui.sh` fail before compilation. The probe was restored byte-for-byte before the final build/check.
+A draft lifecycle test now uses its own collection instead of recursively scanning the entire temporary directory; its assertions and timeout remain intact.
 
-Native window review on macOS 27.2.1 / Xcode 27.2 (27B52) covered light/dark capture, reopened/project notes, board and folder rows, empty search, persistent save failure, minimum window, hidden-list restore and the project → Markdown handoff. Native review found a collapsed board viewport, floating file-cell labels and a collapsed editable filename; viewport, alignment and filename assertions now guard those failures. Native captures are stored outside Git with scenario/OS/source provenance in the task's visualization directory.
+Native review on macOS 27.2.1 / Xcode 27.2 (27B52), SDK 27.2, verified fresh capture, real project Markdown opening, Modified → Saved feedback, Undo after Save, board/folder hierarchy, initial 280-point list width and real cross-page Back/Forward without replacing the live editor. Native review caught and corrected collapsed filename/board space, floating file labels, initial note-list sizing and repeated board headings. Existing generated-draft assignment naming is preserved despite now displaying its filename in the header.
 
-Before approving production adoption, review the toolbar/sidebar, document-header hierarchy, list/card/file-row treatment and feedback states. Full VoiceOver, Increase Contrast/Reduce Transparency/Reduce Motion, physical drag feedback and a macOS 14 runtime check remain for the production adoption gate. The target still compiles for macOS 14; newer prominent toolbar APIs have availability guards.
+Full VoiceOver speech/navigation, Increase Contrast/Reduce Transparency/Reduce Motion and macOS 14 runtime checks remain unverified. A synthetic physical drag attempt did not move a card; automated drag-adapter tests are the available evidence. The target still compiles for macOS 14, with newer toolbar APIs availability-guarded. The running user app and live notes were not restarted or used.
 
-## Files in this slice
+## Future changes
 
-- `Sources/PressCockpitEditor/WorkspaceAppearance.swift`: proposed shared type/spacing roles; existing production styling is retained.
-- `Sources/PressCockpitEditor/WorkspaceComponents.swift`: proposed native controls, document header, rows and typed feedback.
-- `Experiments/2026-12-05-design-system/DesignPreview.swift`: isolated reference executable and native presentation checks.
-- `scripts/run-design-preview.sh`, `scripts/check-ui.sh`: isolated build/run/check commands.
-- This README and the root README: scope, commands, results and review gate.
-- The separate planning branch contains only `Designs/visual-system.md`; it does not change feature status or add a backlog item.
+The planning project's `Designs/visual-system.md` owns the maintained presentation contract, brand manual pages and official HIG sources. Existing approved-pattern changes need the UI gate and native before/after captures with source, OS/SDK, appearance and scenario provenance. New patterns, role values, navigation conventions or exceptions return for user review. Do not refresh references to conceal a failure. AGENTS.md repeats this delivery rule; no FR-023 item is created by this work.

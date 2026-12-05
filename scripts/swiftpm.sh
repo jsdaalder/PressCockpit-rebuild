@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 repo_root=${0:A:h:h}
-build_root=$("$repo_root/scripts/build-directory.sh")
+build_root=$("$repo_root/scripts/build-directory.sh" "${PRESSCOCKPIT_BUILD_ROOT:-$HOME/Library/Caches/PressCockpit}")
 for name in modules swiftpm cache config security; do
     build_subdir="$build_root/$name"
     if [[ -e "$build_subdir" || -L "$build_subdir" ]]; then

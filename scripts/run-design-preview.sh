@@ -1,8 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
+umask 077
 repo_root=${0:A:h:h}
-build_root=/private/tmp/presscockpit-design-preview
-mkdir -p "$build_root/modules"
+cache_root=$("$repo_root/scripts/build-directory.sh" "${PRESSCOCKPIT_BUILD_ROOT:-$HOME/Library/Caches/PressCockpit}")
+build_root=$("$repo_root/scripts/build-directory.sh" "$cache_root/design-preview")
+"$repo_root/scripts/build-directory.sh" "$build_root/modules" >/dev/null
+[[ ! -L "$build_root/PressCockpitDesignPreview" ]] || { print -u2 "Unsafe review executable symlink"; exit 1; }
 xcrun swiftc -swift-version 6 -parse-as-library -target "$(uname -m)-apple-macos14.0" \
   -module-cache-path "$build_root/modules" \
   "$repo_root/Sources/PressCockpitEditor/WorkspaceAppearance.swift" \
@@ -13,7 +16,12 @@ if [[ ${1:-} == --check ]]; then
   exec "$build_root/PressCockpitDesignPreview" --check
 fi
 app_path="$build_root/PressCockpit Design Preview.app"
-mkdir -p "$app_path/Contents/MacOS"
+for bundle_dir in "$app_path" "$app_path/Contents" "$app_path/Contents/MacOS"; do
+  "$repo_root/scripts/build-directory.sh" "$bundle_dir" >/dev/null
+done
+for bundle_file in "$app_path/Contents/Info.plist" "$app_path/Contents/MacOS/PressCockpitDesignPreview" "$app_path/Contents/MacOS/PressCockpitDesignPreview.next"; do
+  [[ ! -L "$bundle_file" ]] || { print -u2 "Unsafe review bundle symlink"; exit 1; }
+done
 cp "$build_root/PressCockpitDesignPreview" "$app_path/Contents/MacOS/PressCockpitDesignPreview.next"
 mv -f "$app_path/Contents/MacOS/PressCockpitDesignPreview.next" "$app_path/Contents/MacOS/PressCockpitDesignPreview"
 cat > "$app_path/Contents/Info.plist" <<'PLIST'

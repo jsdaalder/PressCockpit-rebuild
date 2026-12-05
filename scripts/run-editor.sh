@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 repo_root=${0:A:h:h}
-build_root=$("$repo_root/scripts/build-directory.sh")
+build_root=$("$repo_root/scripts/build-directory.sh" "${PRESSCOCKPIT_BUILD_ROOT:-$HOME/Library/Caches/PressCockpit}")
 "$repo_root/scripts/swiftpm.sh" build -c release
 binary_dir=$("$repo_root/scripts/swiftpm.sh" build -c release --show-bin-path)
 app_path="$build_root/PressCockpit Editor.app"

@@ -1,0 +1,17 @@
+name: Native UI and file safety
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  native-ui:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shared roles, native states and production regressions
+        run: scripts/check-ui.sh

@@ -57,14 +57,25 @@ The wrapper keeps build products and caches outside the synced project folders. 
 
 ## Native design reference
 
-The proposed shared design system has a separate synthetic AppKit reference app:
+The approved visual system uses shared roles and components in the app. Its presentation contract lives in the planning project's [visual-system.md](../../../Projects/2026/non-journalism/presscockpit_rebuild/Designs/visual-system.md).
 
 ```sh
 scripts/run-design-preview.sh
 scripts/check-ui.sh
+scripts/run-workspace-review.sh
 ```
 
-It uses fictional in-memory content and its own app identity. It does not change the working app or its files. The [reference notes](Experiments/2026-12-05-design-system/README.md) describe the review states, checks and remaining production-adoption gate. Build output stays under `/private/tmp`.
+The reference uses fictional in-memory content. The workspace-review app runs the actual production controller against disposable synthetic files under a unique `presscockpit-workspace-review-<UUID>` temporary directory, with its own bundle identifier and preferences. Neither launches or reconfigures the user's working app. Both scripts accept `--build` to package without opening a window. The [reference notes](Experiments/2026-12-05-design-system/README.md) describe the states and evidence.
+
+`check-ui.sh` scans every app source for unapproved font/color constructors, checks native reference geometry/state, then runs production regressions. It also runs on macOS in the GitHub UI workflow once pushed. The one explicit source exception is generated DOCX template typography in ProjectStore, which is not UI styling.
+
+The gate excludes only the already parked FR-022 Finder/Recent observation test and names this exclusion in its output. Two performance benchmarks remain opt-in. Include FR-022 for release investigation with:
+
+```sh
+PRESSCOCKPIT_INCLUDE_FR022=1 scripts/check-ui.sh
+```
+
+For concurrent checkouts, set `PRESSCOCKPIT_BUILD_ROOT` to a separate owner-private directory outside synced Drive. The shared validator rejects symlinks, writable parents and unsafe ownership. New patterns or role changes need review; ordinary changes using approved patterns need the gate plus native before/after evidence. Full manual accessibility, physical drag and older-macOS verification must be reported separately.
 
 ## Local secret scanning
 
