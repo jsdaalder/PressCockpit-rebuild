@@ -157,6 +157,7 @@ final class WorkspaceDocumentHeader: NSView {
         filename.isBezeled = false
         filename.drawsBackground = false
         filename.setAccessibilityLabel("Note filename")
+        filename.heightAnchor.constraint(equalToConstant: WorkspaceAppearance.Metrics.control).isActive = true
         filename.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         filename.setContentHuggingPriority(.defaultLow, for: .horizontal)
         status.setAccessibilityLabel("Save status")
@@ -164,7 +165,7 @@ final class WorkspaceDocumentHeader: NSView {
         project.lineBreakMode = .byTruncatingMiddle
         project.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         failure.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let identity = WorkspaceComponents.stack([newTitle, filename, rename, NSView(), status])
+        let identity = WorkspaceComponents.stack([newTitle, filename, rename, status])
         for view in [assign, project, NSView()] { actions.addArrangedSubview(view) }
         for view in [failure, retry, saveAs] { recovery.addArrangedSubview(view) }
         actions.spacing = WorkspaceAppearance.Metrics.gap

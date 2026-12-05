@@ -612,6 +612,10 @@ private final class DesignPreview: NSObject, NSApplicationDelegate, NSToolbarDel
                     if !value.isProjects {
                         try require(abs(header.frame.height - WorkspaceAppearance.Metrics.documentHeader) < 1, "Document header height")
                         try require(header.filename.isHidden == value.isCapture, "Fresh capture has no editable filename")
+                        if !value.isCapture {
+                            try require(header.filename.frame.width >= 120 && header.filename.frame.height >= 20,
+                                        "Document identity must remain visible: \(header.filename.frame)")
+                        }
                         try require(noteList.selectedRow == -1 || !value.isCapture, "Fresh capture has no selected row")
                         if value == .noMatches { try require(visibleNotes.isEmpty && !listEmptyState.isHidden, "Search has its own empty state") }
                         let before = editor.enclosingScrollView!.frame

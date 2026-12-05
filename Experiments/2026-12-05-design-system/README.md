@@ -19,7 +19,7 @@ The first command builds and opens **PressCockpit Design Preview**, with its own
 
 `scripts/check-ui.sh` rejects explicit font sizes/custom color constructors in the shared component/reference implementation outside the appearance definitions, then runs the native reference checks. Its style guard is deliberately limited to the newly adopted reference files; existing app views are not claimed to conform before production adoption. Expand the guard during that adoption instead of allowing new exceptions.
 
-The check walks all 16 scenarios at 1080/1380-point widths, each in light/dark appearance. It checks untouched capture/filename/selection, stable writing geometry, a usable board viewport, distinct partial/error feedback, search-empty presentation, file-cell alignment, fixture Back/Forward branching and keyboard restoration of the hidden list. This validates the reference presentation, not production document persistence or global history.
+The check walks all 16 scenarios at 1080/1380-point widths, each in light/dark appearance. It checks untouched capture/filename/selection, visible filename-field geometry, stable writing geometry, a usable board viewport, distinct partial/error feedback, search-empty presentation, file-cell alignment, fixture Back/Forward branching and keyboard restoration of the hidden list. This validates the reference presentation, not production document persistence or global history.
 
 The isolated app release build passed. Two existing production checks passed (2 tests, 0 failures, 0.708 seconds):
 
@@ -30,7 +30,7 @@ The build emitted the existing `NSDocument.init()` actor-isolation warning. The 
 
 A negative probe also verified that adding an explicit font size outside the role definitions makes `scripts/check-ui.sh` fail before compilation. The probe was restored byte-for-byte before the final build/check.
 
-Native window review on macOS 27.2.1 / Xcode 27.2 (27B52) covered light/dark capture, reopened/project notes, board and folder rows, empty search, persistent save failure, minimum window, hidden-list restore and the project → Markdown handoff. The first native pass found a collapsed board viewport and floating file-cell labels; viewport and alignment assertions now guard those failures. Native captures are stored outside Git with scenario/OS/source provenance in the task's visualization directory.
+Native window review on macOS 27.2.1 / Xcode 27.2 (27B52) covered light/dark capture, reopened/project notes, board and folder rows, empty search, persistent save failure, minimum window, hidden-list restore and the project → Markdown handoff. Native review found a collapsed board viewport, floating file-cell labels and a collapsed editable filename; viewport, alignment and filename assertions now guard those failures. Native captures are stored outside Git with scenario/OS/source provenance in the task's visualization directory.
 
 Before approving production adoption, review the toolbar/sidebar, document-header hierarchy, list/card/file-row treatment and feedback states. Full VoiceOver, Increase Contrast/Reduce Transparency/Reduce Motion, physical drag feedback and a macOS 14 runtime check remain for the production adoption gate. The target still compiles for macOS 14; newer prominent toolbar APIs have availability guards.
 
