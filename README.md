@@ -6,10 +6,11 @@ Projects are ordinary folders and files in Finder. They can live on the Mac or i
 
 ## The app
 
-PressCockpit has two pages:
+PressCockpit has three pages:
 
 - **Quick Notes** opens ready for writing. It lists Markdown notes in the selected projects folder, lets you reopen them, and assign notes to projects.
 - **Projects** shows project folders as a kanban board. A project's column reflects its folder in Finder. Open a project to browse its files, or open a Markdown file in Quick Notes.
+- **Docs** collects regular files in the selected year's `unassigned_docs` folder. Add, paste, or drop files, then move them into a project's `doc` folder. Docs can list assigned files without editing their contents.
 
 The app is under active development. For the full product scope and decisions, see the [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md).
 

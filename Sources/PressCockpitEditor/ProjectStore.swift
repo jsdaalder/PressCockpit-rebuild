@@ -338,13 +338,16 @@ actor ProjectStore {
                 let info = try folder.resourceValues(forKeys: directoryKeys)
                 guard info.isDirectory == true, info.isSymbolicLink != true, info.isAliasFile != true else { continue }
                 let children = try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(directoryKeys), options: [.skipsHiddenFiles])
-                let projects = try children.filter { child in
+                let projectFolders = try children.filter { child in
                     let values = try child.resourceValues(forKeys: directoryKeys)
                     return values.isDirectory == true && values.isSymbolicLink != true && values.isAliasFile != true
-                }.map(\.lastPathComponent).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                let contents = Set(children.map { $0.lastPathComponent.lowercased() })
-                let looksLikeProject = contents.contains("docs") || contents.contains("readme.md") || contents.contains(folder.lastPathComponent.lowercased() + ".docx")
-                let isCategoryContainer = !looksLikeProject && (!projects.isEmpty || children.isEmpty)
+                }
+                let projects = projectFolders.map(\.lastPathComponent).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                let isCategoryContainer = !projectFolders.isEmpty && projectFolders.allSatisfy { project in
+                    guard let contents = try? manager.contentsOfDirectory(atPath: project.path).map({ $0.lowercased() }) else { return false }
+                    return contents.contains("docs") || contents.contains("readme.md")
+                        || contents.contains(project.lastPathComponent.lowercased() + ".docx")
+                }
                 if isCategoryContainer {
                     unregisteredCategories.append(ProjectCategoryCandidate(url: folder, folderID: try identity(folder),
                         projectNames: projects, isCategoryContainer: true))

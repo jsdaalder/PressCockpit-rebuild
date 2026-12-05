@@ -37,7 +37,7 @@ final class ProjectCardTableView: NSTableView {
 
 @MainActor
 final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSSplitViewDelegate {
-    enum Page { case notes, projects }
+    enum Page { case notes, projects, docs }
     private static let projectDrag = NSPasteboard.PasteboardType("nl.presscockpit.project")
     let draftsRoot: URL
     private let previousDraftsRoot: URL?
@@ -100,8 +100,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let message = NSTextField(wrappingLabelWithString: "")
     private let projectMoveUndoButton = NSButton(title: "Undo move", target: nil, action: nil)
     private let notesPage = NSView(), projectsPage = NSView()
+    private let docsPage = NSView()
     private let notesNav = WorkspaceNavigationButton(title: "Quick Notes", target: nil, action: nil)
     private let projectsNav = WorkspaceNavigationButton(title: "Projects", target: nil, action: nil)
+    private let docsNav = WorkspaceNavigationButton(title: "Docs", target: nil, action: nil)
+    private var docsController: DocsPageController!
     private let notesSplitView = NSSplitView()
     private var noteListIsVisible = true
     private var noteListWidth: CGFloat = 235
@@ -125,6 +128,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let noteIdentity: String?
         let isFreshCapture: Bool
         let projectHistoryIndex: Int?
+        let docsItemID: String?
+        let docsFilterIndex: Int?
     }
     private var projectHistory: [ProjectLocation] = []
     private var projectHistoryIndex = -1
@@ -217,6 +222,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/PressCockpit Rebuild/Drafts").standardizedFileURL
             : nil
         self.preferences = preferences
+        self.docsController = DocsPageController(preferences: preferences)
         noteListIsVisible = !preferences.bool(forKey: "quickNotesListHidden")
         if preferences.double(forKey: "quickNotesListWidth") > 0 {
             noteListWidth = CGFloat(preferences.double(forKey: "quickNotesListWidth"))
@@ -232,6 +238,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         window.center()
         window.setFrameAutosaveName("PressCockpitTwoPages")
         super.init(window: window)
+        docsController.onStatus = { [weak self] in self?.message.stringValue = $0 }
+        docsController.onVisitChanged = { [weak self] in self?.recordWorkspaceVisit() }
         buildInterface()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -304,11 +312,15 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private func buildInterface() {
         notesNav.setButtonType(.pushOnPushOff)
         projectsNav.setButtonType(.pushOnPushOff)
+        docsNav.setButtonType(.pushOnPushOff)
         notesNav.target = self
         notesNav.action = #selector(notesClicked)
         projectsNav.target = self
         projectsNav.action = #selector(projectsClicked)
-        for (control, symbol) in [(notesNav, "square.and.pencil"), (projectsNav, "rectangle.split.3x1")] {
+        docsNav.target = self
+        docsNav.action = #selector(docsClicked)
+        for (control, symbol) in [(notesNav, "square.and.pencil"), (projectsNav, "rectangle.split.3x1"),
+                                  (docsNav, "doc.on.doc")] {
             control.isBordered = false
             control.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             control.imagePosition = .imageLeading
@@ -322,10 +334,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let accent = WorkspaceSurface(WorkspaceAppearance.orange)
         accent.widthAnchor.constraint(equalToConstant: 28).isActive = true
         accent.heightAnchor.constraint(equalToConstant: 3).isActive = true
-        let nav = stack([brand, accent, notesNav, projectsNav], vertical: true)
+        let nav = stack([brand, accent, notesNav, projectsNav, docsNav], vertical: true)
         nav.setCustomSpacing(26, after: accent)
         nav.spacing = 8
-        for control in [notesNav, projectsNav] { control.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true }
+        for control in [notesNav, projectsNav, docsNav] { control.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true }
         let navContainer = WorkspaceSurface(WorkspaceAppearance.paper)
         nav.translatesAutoresizingMaskIntoConstraints = false
         navContainer.addSubview(nav)
@@ -338,6 +350,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let pages = NSView()
         pin(notesPage, in: pages)
         pin(projectsPage, in: pages)
+        pin(docsPage, in: pages)
+        pin(docsController.view, in: docsPage)
         for (control, symbol, label, action) in [
             (backButton, "chevron.left", "Back", #selector(goBack)),
             (forwardButton, "chevron.right", "Forward", #selector(goForward)),
@@ -595,13 +609,21 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         page = value
         notesPage.isHidden = value != .notes
         projectsPage.isHidden = value != .projects
+        docsPage.isHidden = value != .docs
         notesNav.state = value == .notes ? .on : .off
         projectsNav.state = value == .projects ? .on : .off
+        docsNav.state = value == .docs ? .on : .off
         if value == .notes {
             selectActiveRow()
             window?.makeFirstResponder(activeNote?.textView)
         }
         if returningToProjects { refreshBoard() }
+        if value == .docs {
+            docsController.setContext(yearURL: root?.appendingPathComponent(String(year), isDirectory: true),
+                                      projects: board?.projects ?? [])
+            docsController.refresh()
+            docsController.focus()
+        }
         updateNavigationChrome()
         if previousPage != value && !isNavigatingWorkspace && !isSwitchingDocument { recordWorkspaceVisit() }
     }
@@ -618,6 +640,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         }
         showPage(.projects)
     }
+    @objc private func docsClicked() { showPage(.docs) }
     func present() {
         if !isObservingProjects { observeProjects() }
         if activeNote == nil {
@@ -658,12 +681,18 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         guard let url else { return nil }
         return quickDraftRoots.first { $0.standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL }
     }
-    private var selectedTrashURL: URL? {
+    private var selectedTrashNote: QuickNote? {
         guard displayedNoteURLs.indices.contains(notesTable.selectedRow) else { return nil }
         let url = displayedNoteURLs[notesTable.selectedRow]
-        guard quickNotes.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.isFiled }),
-              quickDraftRoot(for: url) != nil || path(url, isInside: notesCollectionRoot) else { return nil }
-        return url
+        guard let note = quickNotes.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }),
+              note.isUnassigned, !note.isFiled else { return nil }
+        let parent = url.deletingLastPathComponent().standardizedFileURL
+        let inDrafts = quickDraftRoots.contains { $0.standardizedFileURL == parent }
+        let inUnassignedCollection = parent == notesCollectionRoot.standardizedFileURL
+            || (parent.deletingLastPathComponent().standardizedFileURL == notesCollectionRoot.standardizedFileURL
+                && parent.lastPathComponent.caseInsensitiveCompare("unassigned_notes") == .orderedSame)
+        guard inDrafts || inUnassignedCollection else { return nil }
+        return note
     }
     func startCapture() {
         guard activeNote == nil, !isOpening else { return }
@@ -694,16 +723,13 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     @objc private func refreshNotesClicked() { refreshNotes() }
     func quickNotesMenu() -> NSMenu {
         let menu = NSMenu()
-        let addDocument = NSMenuItem(title: "Add document…", action: #selector(addUnassignedDocument), keyEquivalent: "")
-        addDocument.target = self
-        menu.addItem(addDocument)
         let refresh = NSMenuItem(title: "Refresh notes", action: #selector(refreshNotesClicked), keyEquivalent: "")
         refresh.target = self
         menu.addItem(refresh)
         menu.addItem(.separator())
         let trash = NSMenuItem(title: "Move selected note to Trash…", action: #selector(deleteSelectedNote), keyEquivalent: "")
         trash.target = self
-        trash.isEnabled = selectedTrashURL != nil && !isOpening
+        trash.isEnabled = selectedTrashNote != nil && !isOpening
         menu.addItem(trash)
         menu.addItem(.separator())
         let toggleList = NSMenuItem(
@@ -761,29 +787,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteListWidth = pane.frame.width
         preferences.set(Double(noteListWidth), forKey: "quickNotesListWidth")
     }
-    @objc private func addUnassignedDocument() {
-        let panel = NSOpenPanel()
-        panel.title = "Add an unassigned document"
-        panel.message = "A copy will be saved in unassigned_notes/unassigned_docs."
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.beginSheetModal(for: window!) { [weak self] response in
-            guard response == .OK, let source = panel.url, let self else { return }
-            Task { [weak self, notesStore, draftsRoot] in
-                do {
-                    let destination = try await notesStore.importUnassignedDocument(source, into: draftsRoot)
-                    self?.message.stringValue = "Copied to \(destination.path)."
-                    NSWorkspace.shared.activateFileViewerSelecting([destination])
-                } catch {
-                    self?.message.stringValue = "Could not add document: \(error.localizedDescription). The original was retained."
-                }
-            }
-        }
-    }
+    var canPasteIntoDocs: Bool { docsController.canPaste }
+    func pasteIntoDocs() { docsController.pasteFromMenu() }
 
     @objc private func deleteSelectedNote() {
-        guard let url = selectedTrashURL, !isOpening else { return }
+        guard let selectedNote = selectedTrashNote, !isOpening else { return }
+        let url = selectedNote.url
         let alert = NSAlert()
         alert.messageText = "Move note to Trash?"
         alert.informativeText = "\(url.lastPathComponent) will be moved to macOS Trash. You can restore it from Trash."
@@ -792,12 +801,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         alert.beginSheetModal(for: window!) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
             let roots = quickDraftRoots + [notesCollectionRoot]
-            let remove: () -> Void = { [weak self, notesStore, url] in
+            let remove: () -> Void = { [weak self, notesStore, selectedNote] in
                 guard let self else { return }
-                Task { [weak self, notesStore, url, roots] in
+                Task { [weak self, notesStore, selectedNote, roots] in
                     do {
-                        try await notesStore.moveToTrash(url, allowedRoots: roots)
-                        self?.message.stringValue = "Moved \(url.lastPathComponent) to Trash."
+                        try await notesStore.moveToTrash(selectedNote, allowedRoots: roots)
+                        self?.message.stringValue = "Moved \(selectedNote.url.lastPathComponent) to Trash."
                         self?.refreshNotes()
                     } catch { self?.message.stringValue = "Could not move note to Trash: \(error.localizedDescription)" }
                 }
@@ -823,13 +832,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let collectionRoot = notesCollectionRoot
         let projects = board?.yearURL.standardizedFileURL.path == collectionRoot.standardizedFileURL.path
             ? board?.projects ?? [] : []
-        let createDocsFolder = previousDraftsRoot != nil
-        notesTask = Task { [weak self, notesStore, draftRoots, draftsRoot, collectionRoot, projects, createDocsFolder] in
+        notesTask = Task { [weak self, notesStore, draftRoots, collectionRoot, projects] in
             var issues: [String] = []
-            if createDocsFolder {
-                do { _ = try await notesStore.prepareUnassignedDocsDirectory(in: draftsRoot) }
-                catch { issues.append("Could not prepare unassigned_docs: \(error.localizedDescription)") }
-            }
             let loaded: QuickNotesList
             do {
                 loaded = try await notesStore.loadRecursively(in: collectionRoot, metadataRoots: draftRoots, projects: projects) { [weak self] partial in
@@ -1079,6 +1083,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 renderBoard()
                 updateContext()
                 loadFiles()
+                docsController.setContext(yearURL: root.appendingPathComponent(String(year), isDirectory: true),
+                                          projects: loaded.projects)
+                if page == .docs { docsController.refresh() }
                 Task { [weak self, notesStore, historyRoots, loaded] in
                     var referenceIssue: String?
                     for notes in historyRoots {
@@ -1106,6 +1113,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 renderBoard()
                 updateContext()
                 loadFiles()
+                docsController.setContext(yearURL: root.appendingPathComponent(String(year), isDirectory: true), projects: [])
+                if page == .docs { docsController.refresh() }
                 refreshNotes()
             }
         }
@@ -1672,23 +1681,28 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         workspaceHistory[workspaceHistoryIndex] = WorkspaceVisit(
             page: .notes, noteURL: url, noteIdentity: activeNoteIdentity,
             isFreshCapture: activeNote === newCapture,
-            projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex)
+            projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex,
+            docsItemID: nil, docsFilterIndex: nil)
     }
     private func updateNavigationChrome() {
         backButton.isEnabled = canGoBack
         forwardButton.isEnabled = canGoForward
-        backButton.toolTip = page == .projects ? "Back within Projects" : "Back within Quick Notes"
-        forwardButton.toolTip = page == .projects ? "Forward within Projects" : "Forward within Quick Notes"
+        backButton.toolTip = page == .projects ? "Back within Projects" : "Back through pages and items"
+        forwardButton.toolTip = page == .projects ? "Forward within Projects" : "Forward through pages and items"
         changeLocationButton.isHidden = page != .projects
         changeLocationButton.isEnabled = !isNavigatingProjects && !isOrganising && !isCreatingProject
         if page == .projects {
             pathControl.placeholderString = "Choose a Projects folder"
             pathControl.url = currentDirectory ?? board?.yearURL ?? root?.appendingPathComponent(String(year))
             breadcrumb.stringValue = "Projects / \(year)" + (selectedProject.map { " / " + $0.name } ?? "")
-        } else {
+        } else if page == .notes {
             pathControl.url = isUntouchedCapture ? nil : activeNote?.fileURL
             pathControl.placeholderString = "New note · saves to unassigned_notes when you start typing"
             breadcrumb.stringValue = "Quick Notes / " + (filter.selectedSegment == 1 ? "Unassigned" : "Recent")
+        } else {
+            pathControl.url = docsController.selectedURL ?? root?.appendingPathComponent(String(year), isDirectory: true)
+            pathControl.placeholderString = "Choose a Projects folder to use Docs"
+            breadcrumb.stringValue = "Docs / \(year) / \(docsController.visitState.filter == 0 ? "Unassigned" : "Assigned")"
         }
         pathControl.toolTip = pathControl.url?.path
     }
@@ -1716,18 +1730,33 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         updateNavigationChrome()
     }
     private func recordWorkspaceVisit() {
-        guard !isNavigatingWorkspace, page == .notes else { return }
-        let contextIndex = sourceProject == nil ? nil : projectHistoryIndex
-        let visit = WorkspaceVisit(page: .notes,
-            noteURL: activeNote?.fileURL?.standardizedFileURL,
-            noteIdentity: activeNoteIdentity,
-            isFreshCapture: activeNote === newCapture,
-            projectHistoryIndex: contextIndex)
+        guard !isNavigatingWorkspace else { return }
+        let visit: WorkspaceVisit
+        switch page {
+        case .notes:
+            visit = WorkspaceVisit(page: .notes,
+                noteURL: activeNote?.fileURL?.standardizedFileURL,
+                noteIdentity: activeNoteIdentity,
+                isFreshCapture: activeNote === newCapture,
+                projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex,
+                docsItemID: nil, docsFilterIndex: nil)
+        case .projects:
+            guard projectHistory.indices.contains(projectHistoryIndex) else { return }
+            visit = WorkspaceVisit(page: .projects, noteURL: nil, noteIdentity: nil,
+                isFreshCapture: false, projectHistoryIndex: projectHistoryIndex,
+                docsItemID: nil, docsFilterIndex: nil)
+        case .docs:
+            let docsState = docsController.visitState
+            visit = WorkspaceVisit(page: .docs, noteURL: nil, noteIdentity: nil,
+                isFreshCapture: false, projectHistoryIndex: nil,
+                docsItemID: docsState.id, docsFilterIndex: docsState.filter)
+        }
         if workspaceHistory.indices.contains(workspaceHistoryIndex) {
             let current = workspaceHistory[workspaceHistoryIndex]
             if current.page == visit.page, current.noteURL == visit.noteURL,
                current.noteIdentity == visit.noteIdentity, current.isFreshCapture == visit.isFreshCapture,
-               current.projectHistoryIndex == visit.projectHistoryIndex { return }
+               current.projectHistoryIndex == visit.projectHistoryIndex,
+               current.docsItemID == visit.docsItemID, current.docsFilterIndex == visit.docsFilterIndex { return }
         }
         workspaceHistory = Array(workspaceHistory.prefix(workspaceHistoryIndex + 1))
         workspaceHistory.append(visit)
@@ -1759,6 +1788,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             } else {
                 restored = await navigateProjectsHistory(to: projectIndex, showProjectsPage: true)
             }
+        } else if visit.page == .docs {
+            showPage(.docs)
+            docsController.restoreVisit(id: visit.docsItemID, filterIndex: visit.docsFilterIndex ?? 0)
+            restored = true
         } else if let noteURL = visit.noteURL,
                   activeNote?.fileURL?.standardizedFileURL != noteURL {
             let context = visit.projectHistoryIndex.flatMap { index in
@@ -1835,10 +1868,14 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if showProjectsPage { page = .projects }
             notesPage.isHidden = page != .notes
             projectsPage.isHidden = page != .projects
+            docsPage.isHidden = page != .docs
             notesNav.state = page == .notes ? .on : .off
             projectsNav.state = page == .projects ? .on : .off
+            docsNav.state = page == .docs ? .on : .off
             offerOrganisation = false
             observeProjects(); renderBoard(); filesTable.reloadData(); updateContext()
+            docsController.setContext(yearURL: root?.appendingPathComponent(String(year), isDirectory: true),
+                                      projects: loaded.projects)
             message.stringValue = loaded.metadataIssue ?? ""
             return true
         } catch {
@@ -1864,7 +1901,12 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     @objc private func pathClicked() {
         guard let url = pathControl.clickedPathItem?.url else { return }
-        guard page == .projects else { revealNote(); return }
+        if page == .notes { revealNote(); return }
+        if page == .docs {
+            if docsController.selectedURL != nil { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            else { pickProjectsFolder(startingAt: url) }
+            return
+        }
         if let project = selectedProject,
            url == project.url || url.path.hasPrefix(project.url.path + "/") {
             browseDirectory(url)

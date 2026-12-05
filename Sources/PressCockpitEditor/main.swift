@@ -88,6 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func findNotes(_ sender: Any?) { workspace?.focusNoteSearch() }
 
+    @objc func paste(_ sender: Any?) {
+        guard let workspace else { return }
+        if workspace.page == .docs { workspace.pasteIntoDocs() }
+        else { NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: sender) }
+    }
+
     @objc func undo(_ sender: Any?) {
         if workspace?.page == .projects { workspace?.undoProjectChange() }
         else { workspace?.activeNote?.undoManager?.undo() }
@@ -105,6 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if menuItem.action == #selector(redo(_:)) {
             return workspace.page == .projects ? workspace.canRedoProjectChange : workspace.canRedoActiveNote
+        }
+        if menuItem.action == #selector(paste(_:)), workspace.page == .docs {
+            return workspace.canPasteIntoDocs
         }
         return true
     }
@@ -124,7 +133,8 @@ func makeMenus() {
                 action == #selector(AppDelegate.openWorkspaceNote(_:)) ||
                 action == #selector(AppDelegate.findNotes(_:)) ||
                 action == #selector(AppDelegate.undo(_:)) ||
-                action == #selector(AppDelegate.redo(_:)) {
+                action == #selector(AppDelegate.redo(_:)) ||
+                action == #selector(AppDelegate.paste(_:)) {
                 item.target = NSApp.delegate
             }
             if label == "Save As…" { item.keyEquivalentModifierMask = [.command, .shift] }
@@ -153,7 +163,7 @@ func makeMenus() {
         ("Redo", #selector(AppDelegate.redo(_:)), "z"),
         ("Cut", #selector(NSText.cut(_:)), "x"),
         ("Copy", #selector(NSText.copy(_:)), "c"),
-        ("Paste", #selector(NSText.paste(_:)), "v"),
+        ("Paste", #selector(AppDelegate.paste(_:)), "v"),
         ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ("Find Notes", #selector(AppDelegate.findNotes(_:)), "f")
     ])

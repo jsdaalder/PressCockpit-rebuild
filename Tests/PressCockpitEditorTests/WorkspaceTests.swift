@@ -157,9 +157,9 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertFalse(assign.isEnabled)
         XCTAssertTrue(filenameRow.isHidden)
         XCTAssertFalse(rename.isEnabled)
-        XCTAssertEqual(buttons(titled: "More ▾", in: content).count, 1)
+        XCTAssertTrue(buttons(titled: "More ▾", in: content).contains(more))
         let untouchedMenu = workspace.quickNotesMenu().items.map(\.title)
-        XCTAssertTrue(untouchedMenu.contains("Add document…"))
+        XCTAssertFalse(untouchedMenu.contains("Add document…"))
         XCTAssertFalse(untouchedMenu.contains("Rename…"))
         XCTAssertFalse(untouchedMenu.contains("Open in Finder"))
 

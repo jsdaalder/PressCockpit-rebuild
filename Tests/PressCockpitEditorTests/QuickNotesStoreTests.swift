@@ -97,6 +97,21 @@ final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(byName["source-note.md"]?.assignments, [assignment])
         XCTAssertEqual(Set(byName.keys), Set(["source-note.md", "ordinary.md", "Actual Project.md", "capture.md"]))
     }
+    func testLooseFinderProjectWithNotesSubfolderIsNotHiddenAsCategory() async throws {
+        let projectsRoot = try folder(); defer { try? manager.removeItem(at: projectsRoot) }
+        let yearRoot = projectsRoot.appendingPathComponent("2026")
+        let looseNote = yearRoot.appendingPathComponent("Loose Project/notes/ordinary.md")
+        try manager.createDirectory(at: yearRoot.appendingPathComponent("unsorted"), withIntermediateDirectories: true)
+        try manager.createDirectory(at: looseNote.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("ordinary".utf8).write(to: looseNote)
+
+        let board = try await ProjectStore().load(projectsRoot: projectsRoot, year: 2026)
+        let looseProject = try XCTUnwrap(board.projects.first { $0.name == "Loose Project" })
+        XCTAssertEqual(looseProject.column, .unsorted)
+        let loaded = try await QuickNotesStore().loadRecursively(in: yearRoot, projects: board.projects)
+        XCTAssertEqual(loaded.notes.first?.projectName, "Loose Project")
+        XCTAssertFalse(try XCTUnwrap(loaded.notes.first).isUnassigned)
+    }
     func testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation() async throws {
         let root = try folder(); defer { try? manager.removeItem(at: root) }
         let store = QuickNotesStore(), draft = try await store.create(in: root)
@@ -120,6 +135,29 @@ final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
         try Data("replacement".utf8).write(to: renamed)
         reloaded = try await store.load(root)
         XCTAssertEqual(reloaded.notes.first?.assignments, [])
+    }
+    func testTrashRejectsProjectNotesAndAssignedOriginals() async throws {
+        let root = try folder(); defer { try? manager.removeItem(at: root) }
+        let projectDocs = root.appendingPathComponent("Projects/2026/unsorted/Example/docs")
+        try manager.createDirectory(at: projectDocs, withIntermediateDirectories: true)
+        let projectURL = projectDocs.appendingPathComponent("project.md")
+        try Data("keep project note".utf8).write(to: projectURL)
+        let store = QuickNotesStore()
+        var projectNote = QuickNote(id: try await store.identity(of: projectURL), url: projectURL,
+                                    modified: .distantPast, assignments: [])
+        projectNote.projectName = "Example"
+        await rejects { try await store.moveToTrash(projectNote, allowedRoots: [root]) }
+        XCTAssertEqual(try Data(contentsOf: projectURL), Data("keep project note".utf8))
+
+        let drafts = root.appendingPathComponent("Drafts")
+        try manager.createDirectory(at: drafts, withIntermediateDirectories: false)
+        let draftURL = drafts.appendingPathComponent("assigned.md")
+        try Data("keep assigned original".utf8).write(to: draftURL)
+        try await store.recordAssignment(in: drafts, source: draftURL, project: "Example", destination: projectURL)
+        let assignedNote = QuickNote(id: try await store.identity(of: draftURL), url: draftURL,
+                                     modified: .distantPast, assignments: [])
+        await rejects { try await store.moveToTrash(assignedNote, allowedRoots: [drafts]) }
+        XCTAssertEqual(try Data(contentsOf: draftURL), Data("keep assigned original".utf8))
     }
     func testMalformedUnsupportedAndLinkedHistoryIsPreserved() async throws {
         let root = try folder(); defer { try? manager.removeItem(at: root) }

@@ -320,45 +320,30 @@ actor QuickNotesStore {
         if let failure { throw failure }
     }
 
-    func importUnassignedDocument(_ source: URL, into notesRoot: URL) throws -> URL {
-        let folder = try prepareUnassignedDocsDirectory(in: notesRoot)
-        let sourceValues = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey])
-        guard sourceValues.isRegularFile == true, sourceValues.isSymbolicLink != true,
-              sourceValues.isAliasFile != true else { throw error("Choose a regular document file.") }
-        let destination = folder.appendingPathComponent(source.lastPathComponent)
-        let staging = folder.appendingPathComponent(".presscockpit-import-\(UUID().uuidString).tmp")
-        do {
-            try manager.copyItem(at: source, to: staging)
-            try manager.moveItem(at: staging, to: destination)
-        } catch {
-            try? manager.removeItem(at: staging)
-            throw error
-        }
-        return destination
-    }
-
-    func prepareUnassignedDocsDirectory(in notesRoot: URL) throws -> URL {
-        try prepareDraftDirectory(notesRoot, parentMustExist: true)
-        let folder = notesRoot.appendingPathComponent("unassigned_docs", isDirectory: true)
-        do { try directory(folder) }
-        catch let problem as CocoaError where problem.code == .fileReadNoSuchFile {
-            try manager.createDirectory(at: folder, withIntermediateDirectories: false)
-            try directory(folder)
-        }
-        return folder
-    }
-
-    func moveToTrash(_ url: URL, allowedRoots: [URL]) throws {
-        guard allowedRoots.contains(where: { isInside(url, root: $0) }) else {
+    func moveToTrash(_ selectedNote: QuickNote, allowedRoots: [URL]) throws {
+        let url = selectedNote.url
+        guard selectedNote.isUnassigned, !selectedNote.isFiled,
+              let root = allowedRoots.first(where: { isInside(url, root: $0) }),
+              url.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL
+                || (url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL
+                    && url.deletingLastPathComponent().lastPathComponent.caseInsensitiveCompare("unassigned_notes") == .orderedSame) else {
             throw error("Only notes in the configured Quick Notes folders can be moved to Trash.")
         }
         let original = try note(url)
+        guard original.id == selectedNote.id else { throw error("The note changed before it could be moved to Trash.") }
         var coordinationError: NSError?
         var operationError: (any Error)?
         var resultingURL: NSURL?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { coordinatedURL in
             do {
-                guard try note(coordinatedURL).id == original.id else { throw error("The note changed before it could be moved to Trash.") }
+                guard try note(coordinatedURL).id == selectedNote.id else { throw error("The note changed before it could be moved to Trash.") }
+                let history = try read(canonicalFileURL(root))
+                guard history.records[selectedNote.id, default: []].isEmpty,
+                      !(history.filed ?? [:]).values.contains(where: {
+                          $0.sourceID == selectedNote.id || canonicalFileURL(URL(fileURLWithPath: $0.assignment.path)) == canonicalFileURL(url)
+                      }) else {
+                    throw error("Assigned notes cannot be moved to Trash from Quick Notes.")
+                }
                 try manager.trashItem(at: coordinatedURL, resultingItemURL: &resultingURL)
             } catch { operationError = error }
         }

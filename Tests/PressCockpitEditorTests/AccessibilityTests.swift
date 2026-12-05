@@ -60,4 +60,28 @@ final class AccessibilityTests: XCTestCase {
         let columns = try XCTUnwrap(find(NSPopUpButton.self, label: "Visible project columns", in: workspace.window!.contentView!))
         XCTAssertEqual(columns.accessibilityLabel(), "Visible project columns")
     }
+
+    func testDocsPageControlsAndPasteMenuAreAccessible() throws {
+        _ = NSApplication.shared
+        makeMenus()
+        let suite = "PressCockpit.DocsAccessibility.\(UUID())"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-docs-accessibility-\(UUID())")
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"), preferences: preferences)
+        defer { workspace.close(); preferences.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        workspace.showPage(.docs)
+        let body = try XCTUnwrap(workspace.window?.contentView)
+        let list = try XCTUnwrap(find(NSTableView.self, label: "Docs files", in: body))
+        let filter = try XCTUnwrap(find(NSSegmentedControl.self, label: "Docs list filter", in: body))
+        _ = try XCTUnwrap(find(NSSearchField.self, label: "Search Docs by filename", in: body))
+        _ = try XCTUnwrap(find(NSButton.self, label: "Add files to Docs", in: body))
+        _ = try XCTUnwrap(find(NSButton.self, label: "More Docs actions", in: body))
+        XCTAssertEqual(workspace.page, .docs)
+        XCTAssertEqual(list.accessibilityLabel(), "Docs files")
+        XCTAssertEqual(filter.accessibilityLabel(), "Docs list filter")
+        let edit = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.title == "Edit" }?.submenu)
+        let paste = try XCTUnwrap(edit.items.first { $0.title == "Paste" })
+        XCTAssertEqual(paste.action, #selector(AppDelegate.paste(_:)))
+        XCTAssertEqual(paste.keyEquivalent, "v")
+    }
 }
