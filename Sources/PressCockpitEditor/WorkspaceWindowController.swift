@@ -57,6 +57,14 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private var isCopying = false
     private var isCreatingProject = false
     private var isOrganising = false
+    private var isProjectChangeInProgress = false
+    private struct ProjectChange {
+        let yearID: String
+        var before: ProjectFolder
+        var after: ProjectFolder
+        var isUndone = false
+    }
+    private var projectChange: ProjectChange?
     private var offerOrganisation = false
     private var organisationIssue: String?
     private var pendingProjectName = ""
@@ -97,10 +105,30 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private var isNavigatingWorkspace = false
     private var activeNoteIdentity: String?
     private var locationGeneration = 0
-    var canGoBack: Bool { workspaceHistoryIndex > 0 && !isNavigatingWorkspace && !isNavigatingProjects }
-    var canGoForward: Bool {
-        workspaceHistoryIndex + 1 < workspaceHistory.count && !isNavigatingWorkspace && !isNavigatingProjects
+    var canGoBack: Bool {
+        (page == .projects ? projectHistoryIndex > 0 : workspaceHistoryIndex > 0)
+            && !isNavigatingWorkspace && !isNavigatingProjects
     }
+    var canGoForward: Bool {
+        (page == .projects ? projectHistoryIndex + 1 < projectHistory.count
+                           : workspaceHistoryIndex + 1 < workspaceHistory.count)
+            && !isNavigatingWorkspace && !isNavigatingProjects
+    }
+    private func projectChangeIsApplicable(redo: Bool) -> Bool {
+        guard let change = projectChange, change.isUndone == redo,
+              board?.yearID == change.yearID,
+              let current = board?.projects.first(where: { $0.id == (redo ? change.before.id : change.after.id) }) else { return false }
+        let expected = redo ? change.before : change.after
+        return current.name == expected.name && current.column == expected.column
+    }
+    var canUndoProjectChange: Bool {
+        page == .projects && !isProjectChangeInProgress && projectChangeIsApplicable(redo: false)
+    }
+    var canRedoProjectChange: Bool {
+        page == .projects && !isProjectChangeInProgress && projectChangeIsApplicable(redo: true)
+    }
+    var canUndoActiveNote: Bool { activeNote?.undoManager?.canUndo ?? false }
+    var canRedoActiveNote: Bool { activeNote?.undoManager?.canRedo ?? false }
     var displayedPath: URL? { pathControl.url }
     private let newButton = NSButton(title: "New note", target: nil, action: nil)
     private let notesOptionsButton = NSButton(title: "More ▾", target: nil, action: nil)
@@ -124,6 +152,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private let boardColumns = NSStackView(), boardScroll = KanbanScrollView()
     private var columnWidths: [NSLayoutConstraint] = []
     private let columnPicker = NSPopUpButton()
+    private let renameProjectButton = NSButton(title: "Rename…", target: nil, action: nil)
     private let finderButton = NSButton(title: "Open in Finder", target: nil, action: nil)
     private let projectContext = NSStackView(), folderToolbar = NSStackView()
     private let folderLabel = NSTextField(labelWithString: "")
@@ -376,7 +405,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteLabel.font = .systemFont(ofSize: 12)
         noteLabel.lineBreakMode = .byTruncatingMiddle
         noteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        noteLabel.setAccessibilityLabel("Note status and location")
+        noteLabel.setAccessibilityLabel("Note save status")
         fileActionsButton.target = self
         fileActionsButton.action = #selector(showFileActions(_:))
         fileActionsButton.setAccessibilityLabel("More note actions")
@@ -462,7 +491,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         columnPicker.setAccessibilityLabel("Move project to column")
         finderButton.target = self
         finderButton.action = #selector(openProjectInFinder)
-        for view in [columnPicker, finderButton] { projectContext.addArrangedSubview(view) }
+        renameProjectButton.target = self
+        renameProjectButton.action = #selector(renameSelectedProject)
+        renameProjectButton.setAccessibilityLabel("Rename project")
+        for view in [columnPicker, renameProjectButton, finderButton] { projectContext.addArrangedSubview(view) }
         projectContext.spacing = 10
         upButton.target = self
         upButton.action = #selector(upFolder)
@@ -507,7 +539,15 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         if isOpening { showPage(page) }
         else { newNote() }
     }
-    @objc private func projectsClicked() { showPage(.projects) }
+    @objc private func projectsClicked() {
+        if selectedProject != nil {
+            selectedProject = nil
+            currentDirectory = nil
+            updateContext()
+            if page == .projects { loadFiles() }
+        }
+        showPage(.projects)
+    }
     func present() {
         if !isObservingProjects { observeProjects() }
         if activeNote == nil {
@@ -927,6 +967,14 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 loadTask = nil
                 let changed = board?.projects != loaded.projects || board?.yearID != loaded.yearID || board?.years != loaded.years
                 board = loaded
+                for index in projectHistory.indices where projectHistory[index].yearID == loaded.yearID {
+                    guard let previous = projectHistory[index].project,
+                          let updated = loaded.projects.first(where: { $0.id == previous.id }) else { continue }
+                    let oldDirectory = projectHistory[index].directory
+                    projectHistory[index] = ProjectLocation(root: projectHistory[index].root,
+                        year: projectHistory[index].year, yearID: loaded.yearID, project: updated,
+                        directory: oldDirectory.flatMap { relocated($0, from: previous.url, to: updated.url) })
+                }
                 yearPicker.removeAllItems()
                 yearPicker.addItems(withTitles: loaded.years.map(String.init))
                 yearPicker.selectItem(withTitle: String(year))
@@ -1239,7 +1287,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             ?? "Choose a Projects folder to get started"
         boardActions.isHidden = selectedProject != nil
         columnPicker.selectItem(withTitle: (selectedProject?.column ?? .unsorted).rawValue)
-        columnPicker.isEnabled = selectedProject != nil && board?.metadataIssue == nil && !isOrganising
+        columnPicker.isEnabled = selectedProject != nil && board?.metadataIssue == nil && !isOrganising && !isProjectChangeInProgress
+        renameProjectButton.isEnabled = selectedProject != nil && !isProjectChangeInProgress && !isOrganising
         finderButton.isEnabled = selectedProject != nil
         boardScroll.isHidden = selectedProject != nil
         projectContext.isHidden = selectedProject == nil
@@ -1262,9 +1311,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         } else {
             noteLabel.stringValue = activeNote?.isQuickDraft == true
                 ? "Quick note · saved automatically; assign to file it in project docs"
-                : (activeNote?.fileURL?.path ?? "Start typing a Quick Note")
+                : "Existing Markdown note · use Save to commit edits"
         }
-        noteLabel.toolTip = activeNote?.fileURL?.path
+        noteLabel.toolTip = nil
         updateNavigationChrome()
         refreshCurrentNoteVisit()
     }
@@ -1281,6 +1330,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private func updateNavigationChrome() {
         backButton.isEnabled = canGoBack
         forwardButton.isEnabled = canGoForward
+        backButton.toolTip = page == .projects ? "Back within Projects" : "Back within Quick Notes"
+        forwardButton.toolTip = page == .projects ? "Forward within Projects" : "Forward within Quick Notes"
         changeLocationButton.isHidden = page != .projects
         changeLocationButton.isEnabled = !isNavigatingProjects && !isOrganising && !isCreatingProject
         if page == .projects {
@@ -1308,7 +1359,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if previous.root == root, previous.yearID == board.yearID,
                previous.project?.id == selectedProject?.id, relative(previous) == relative(location) {
                 projectHistory[projectHistoryIndex] = location
-                recordWorkspaceVisit()
                 updateNavigationChrome()
                 return
             }
@@ -1316,24 +1366,16 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         projectHistory = Array(projectHistory.prefix(projectHistoryIndex + 1))
         projectHistory.append(location)
         projectHistoryIndex = projectHistory.count - 1
-        recordWorkspaceVisit()
         updateNavigationChrome()
     }
     private func recordWorkspaceVisit() {
-        guard !isNavigatingWorkspace else { return }
-        let visit: WorkspaceVisit
-        if page == .projects {
-            guard projectHistory.indices.contains(projectHistoryIndex) else { return }
-            visit = WorkspaceVisit(page: .projects, noteURL: nil, noteIdentity: nil,
-                                   isFreshCapture: false, projectHistoryIndex: projectHistoryIndex)
-        } else {
-            let contextIndex = sourceProject == nil ? nil : projectHistoryIndex
-            visit = WorkspaceVisit(page: .notes,
-                noteURL: activeNote?.fileURL?.standardizedFileURL,
-                noteIdentity: activeNoteIdentity,
-                isFreshCapture: activeNote === newCapture,
-                projectHistoryIndex: contextIndex)
-        }
+        guard !isNavigatingWorkspace, page == .notes else { return }
+        let contextIndex = sourceProject == nil ? nil : projectHistoryIndex
+        let visit = WorkspaceVisit(page: .notes,
+            noteURL: activeNote?.fileURL?.standardizedFileURL,
+            noteIdentity: activeNoteIdentity,
+            isFreshCapture: activeNote === newCapture,
+            projectHistoryIndex: contextIndex)
         if workspaceHistory.indices.contains(workspaceHistoryIndex) {
             let current = workspaceHistory[workspaceHistoryIndex]
             if current.page == visit.page, current.noteURL == visit.noteURL,
@@ -1345,8 +1387,14 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         workspaceHistoryIndex = workspaceHistory.count - 1
         updateNavigationChrome()
     }
-    @objc func goBack() { Task { await navigateWorkspaceHistory(by: -1) } }
-    @objc func goForward() { Task { await navigateWorkspaceHistory(by: 1) } }
+    @objc func goBack() {
+        if page == .projects { Task { await navigateProjectsHistory(by: -1) } }
+        else { Task { await navigateWorkspaceHistory(by: -1) } }
+    }
+    @objc func goForward() {
+        if page == .projects { Task { await navigateProjectsHistory(by: 1) } }
+        else { Task { await navigateWorkspaceHistory(by: 1) } }
+    }
     private func navigateWorkspaceHistory(by offset: Int) async -> Bool {
         let destination = workspaceHistoryIndex + offset
         guard abs(offset) == 1, workspaceHistory.indices.contains(destination),
@@ -1402,14 +1450,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let destination = projectHistoryIndex + offset
         guard page == .projects, !isNavigatingProjects, !isOrganising, !isCreatingProject,
               projectHistory.indices.contains(destination), abs(offset) == 1 else { return false }
-        let restored = await navigateProjectsHistory(to: destination, showProjectsPage: false)
-        if restored, let visitIndex = workspaceHistory.lastIndex(where: {
-            $0.page == .projects && $0.projectHistoryIndex == destination
-        }) {
-            workspaceHistoryIndex = visitIndex
-            updateNavigationChrome()
-        }
-        return restored
+        return await navigateProjectsHistory(to: destination, showProjectsPage: false)
     }
     private func navigateProjectsHistory(to destination: Int, showProjectsPage: Bool) async -> Bool {
         guard !isNavigatingProjects, !isOrganising, !isCreatingProject,
@@ -1500,14 +1541,78 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         }
     }
     private func move(_ project: ProjectFolder, to column: ProjectColumn) {
-        guard !isOrganising else { return }
+        guard !isOrganising, !isProjectChangeInProgress, project.column != column,
+              let yearID = board?.yearID else { return }
         columnPicker.isEnabled = false
+        isProjectChangeInProgress = true
+        updateContext()
         Task { [weak self, store] in
+            defer { self?.isProjectChangeInProgress = false; self?.updateContext() }
             do {
-                try await store.setColumn(column, for: project)
-                self?.refreshBoard()
+                let after = try await store.setColumn(column, for: project)
+                guard let self else { return }
+                self.projectChange = ProjectChange(yearID: yearID, before: project, after: after)
+                self.refreshBoard()
             } catch {
                 self?.message.stringValue = "Could not change column: \(error.localizedDescription)"
+                self?.updateContext()
+            }
+        }
+    }
+    @objc private func renameSelectedProject() {
+        guard let project = selectedProject, !isProjectChangeInProgress,
+              let yearID = board?.yearID else { return }
+        let alert = NSAlert()
+        alert.messageText = "Rename project"
+        alert.informativeText = "This renames the project folder in place. An existing name will never be replaced."
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(string: project.name)
+        field.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        isProjectChangeInProgress = true
+        updateContext()
+        Task { [weak self, store] in
+            defer { self?.isProjectChangeInProgress = false; self?.updateContext() }
+            do {
+                let after = try await store.renameProject(project, to: field.stringValue)
+                guard let self else { return }
+                self.projectChange = ProjectChange(yearID: yearID, before: project, after: after)
+                self.refreshBoard()
+            } catch {
+                self?.message.stringValue = "Could not rename project: \(error.localizedDescription)"
+                self?.updateContext()
+            }
+        }
+    }
+    func undoProjectChange() { applyProjectChange(redo: false) }
+    func redoProjectChange() { applyProjectChange(redo: true) }
+    private func applyProjectChange(redo: Bool) {
+        guard !isProjectChangeInProgress, projectChangeIsApplicable(redo: redo),
+              let change = projectChange,
+              let current = board?.projects.first(where: { $0.id == (redo ? change.before.id : change.after.id) }) else { return }
+        let target = redo ? change.after : change.before
+        isProjectChangeInProgress = true
+        updateContext()
+        Task { [weak self, store] in
+            defer { self?.isProjectChangeInProgress = false; self?.updateContext() }
+            do {
+                let restored: ProjectFolder
+                if current.column != target.column {
+                    restored = try await store.setColumn(target.column, for: current)
+                } else if current.name != target.name {
+                    restored = try await store.renameProject(current, to: target.name)
+                } else { return }
+                guard let self else { return }
+                var updated = change
+                updated.isUndone = !redo
+                if redo { updated.after = restored } else { updated.before = restored }
+                self.projectChange = updated
+                self.refreshBoard()
+            } catch {
+                self?.message.stringValue = "Could not \(redo ? "redo" : "undo") project change: \(error.localizedDescription)"
                 self?.updateContext()
             }
         }

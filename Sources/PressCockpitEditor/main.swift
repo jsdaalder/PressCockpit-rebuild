@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let start = ProcessInfo.processInfo.systemUptime
     private let measuring = CommandLine.arguments.contains("--measure")
     private var workspace: WorkspaceWindowController?
@@ -88,6 +88,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func findNotes(_ sender: Any?) { workspace?.focusNoteSearch() }
 
+    @objc func undo(_ sender: Any?) {
+        if workspace?.page == .projects { workspace?.undoProjectChange() }
+        else { workspace?.activeNote?.undoManager?.undo() }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if workspace?.page == .projects { workspace?.redoProjectChange() }
+        else { workspace?.activeNote?.undoManager?.redo() }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard let workspace else { return false }
+        if menuItem.action == #selector(undo(_:)) {
+            return workspace.page == .projects ? workspace.canUndoProjectChange : workspace.canUndoActiveNote
+        }
+        if menuItem.action == #selector(redo(_:)) {
+            return workspace.page == .projects ? workspace.canRedoProjectChange : workspace.canRedoActiveNote
+        }
+        return true
+    }
+
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 }
 
@@ -99,6 +120,13 @@ func makeMenus() {
         let child = NSMenu(title: title)
         for (label, action, key) in items {
             let item = NSMenuItem(title: label, action: action, keyEquivalent: key)
+            if action == #selector(AppDelegate.newQuickNote(_:)) ||
+                action == #selector(AppDelegate.openWorkspaceNote(_:)) ||
+                action == #selector(AppDelegate.findNotes(_:)) ||
+                action == #selector(AppDelegate.undo(_:)) ||
+                action == #selector(AppDelegate.redo(_:)) {
+                item.target = NSApp.delegate
+            }
             if label == "Save As…" { item.keyEquivalentModifierMask = [.command, .shift] }
             if label == "Redo" { item.keyEquivalentModifierMask = [.command, .shift] }
             if label == "Toggle Full Screen" { item.keyEquivalentModifierMask = [.command, .control] }
@@ -121,8 +149,8 @@ func makeMenus() {
         ("Close", #selector(NSWindow.performClose(_:)), "w")
     ])
     submenu("Edit", [
-        ("Undo", Selector(("undo:")), "z"),
-        ("Redo", Selector(("redo:")), "z"),
+        ("Undo", #selector(AppDelegate.undo(_:)), "z"),
+        ("Redo", #selector(AppDelegate.redo(_:)), "z"),
         ("Cut", #selector(NSText.cut(_:)), "x"),
         ("Copy", #selector(NSText.copy(_:)), "c"),
         ("Paste", #selector(NSText.paste(_:)), "v"),

@@ -79,6 +79,19 @@ actor ProjectStore {
         return "\(volume):\(number.uint64Value):\(created.timeIntervalSince1970)"
     }
 
+    private nonisolated func validatedProjectName(_ input: String) throws -> String {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        guard !name.isEmpty else { throw problem("Enter a project name.") }
+        guard !name.hasPrefix("."), !name.contains(where: { "/:\\".contains($0) }),
+              !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+            throw problem("Use a project name without a leading dot, slashes, colons, or line breaks.")
+        }
+        guard (name + ".docx").decomposedStringWithCanonicalMapping.utf8.count <= 240 else {
+            throw problem("This project name is too long. Use a shorter name.")
+        }
+        return name
+    }
+
     nonisolated func validate(_ project: ProjectFolder) throws {
         try requireDirectory(project.yearURL.deletingLastPathComponent())
         try requireDirectory(project.yearURL)
@@ -158,15 +171,7 @@ actor ProjectStore {
     }
 
     func createProject(named input: String, in board: ProjectBoard) throws -> ProjectFolder {
-        let name = input.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
-        guard !name.isEmpty else { throw problem("Enter a project name.") }
-        guard !name.hasPrefix("."), !name.contains(where: { "/:\\".contains($0) }),
-              !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
-            throw problem("Use a project name without a leading dot, slashes, colons, or line breaks.")
-        }
-        guard (name + ".docx").decomposedStringWithCanonicalMapping.utf8.count <= 240 else {
-            throw problem("This project name is too long. Use a shorter name.")
-        }
+        let name = try validatedProjectName(input)
         func validateYear() throws {
             try requireDirectory(board.yearURL.deletingLastPathComponent())
             try requireDirectory(board.yearURL)
@@ -225,15 +230,15 @@ actor ProjectStore {
         return try result.get()
     }
 
-    func setColumn(_ column: ProjectColumn, for project: ProjectFolder) throws {
+    @discardableResult
+    func setColumn(_ column: ProjectColumn, for project: ProjectFolder) throws -> ProjectFolder {
         let year = project.yearURL
         let board = try load(projectsRoot: year.deletingLastPathComponent(), year: Int(year.lastPathComponent) ?? 0)
         if board.isOrganised {
             guard let folder = board.columnFolders[column] else {
                 throw problem("The \(column.folderName) folder is missing. Use Organise folders first.")
             }
-            try moveProject(project, to: folder.appendingPathComponent(project.name), yearID: board.yearID)
-            return
+            return try moveProject(project, to: folder.appendingPathComponent(project.name), yearID: board.yearID)
         }
         var coordinationError: NSError?
         var result: Result<Void, any Error>?
@@ -250,12 +255,20 @@ actor ProjectStore {
         if let coordinationError { throw coordinationError }
         guard let result else { throw problem("The board update did not run.") }
         try result.get()
+        return ProjectFolder(id: project.id, url: project.url, name: project.name, column: column)
     }
 
-    private nonisolated func moveProject(_ project: ProjectFolder, to destination: URL, yearID: String) throws {
+    func renameProject(_ project: ProjectFolder, to input: String) throws -> ProjectFolder {
+        let name = try validatedProjectName(input)
+        guard name != project.name else { return project }
+        let destination = project.url.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+        return try moveProject(project, to: destination, yearID: try identity(project.yearURL))
+    }
+
+    private nonisolated func moveProject(_ project: ProjectFolder, to destination: URL, yearID: String) throws -> ProjectFolder {
         try validate(project)
         if project.url.lastPathComponent == destination.lastPathComponent,
-           project.url.deletingLastPathComponent().standardizedFileURL == destination.deletingLastPathComponent().standardizedFileURL { return }
+           project.url.deletingLastPathComponent().standardizedFileURL == destination.deletingLastPathComponent().standardizedFileURL { return project }
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?, result: Result<Void, any Error>?
         coordinator.coordinate(writingItemAt: project.url, options: .forMoving,
@@ -279,6 +292,8 @@ actor ProjectStore {
         if let coordinationError { throw coordinationError }
         guard let result else { throw problem("The project move did not run.") }
         try result.get()
+        return ProjectFolder(id: project.id, url: destination, name: destination.lastPathComponent,
+            column: ProjectColumn(folderName: destination.deletingLastPathComponent().lastPathComponent) ?? project.column)
     }
 
     func organise(_ preview: ProjectBoard) throws {
@@ -303,7 +318,7 @@ actor ProjectStore {
                 try manager.createDirectory(at: current.yearURL.appendingPathComponent(column.folderName), withIntermediateDirectories: false)
             }
             for project in current.looseProjects {
-                try moveProject(project, to: unsorted.appendingPathComponent(project.name), yearID: current.yearID)
+                _ = try moveProject(project, to: unsorted.appendingPathComponent(project.name), yearID: current.yearID)
                 completed.append(project.name)
             }
         } catch {
