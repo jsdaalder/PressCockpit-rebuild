@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "apple-design-hig": {
+      "commit": "4db98392b6f3ac10beb5f4e8f775b7eaafd66b79",
+      "computedHash": "3d6bdc48d9fd7055c72df7f37bed52cd853bac568784be4f1c80b7c59f6fb08f",
+      "skillPath": "skills/apple-design-hig/SKILL.md",
+      "source": "mr8lu/apple-design-hig",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
