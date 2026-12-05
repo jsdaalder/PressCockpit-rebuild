@@ -6,7 +6,7 @@ This is the independent application code repository for the new PressCockpit mac
 
 Read the companion planning project's START_HERE.md, PRODUCT.md, DATA_AND_MIGRATION.md, and BUILD_PLAN.md:
 
-    ../../../Projects/2026/unsorted/presscockpit_rebuild/
+    ../../../Projects/2026/presscockpit_rebuild/
 
 That project is authoritative for rebuild scope and open product choices. Keep product planning there and implementation/build instructions here. These folders are separate Git repositories; use explicit git -C paths for each.
 
