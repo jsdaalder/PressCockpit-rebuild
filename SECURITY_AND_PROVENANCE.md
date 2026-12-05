@@ -57,10 +57,8 @@ Secret scanning covers recognized credential patterns in staged changes and outg
 - logs, test output and build metadata containing local paths or account details;
 - embedded or attached PDFs, Office files, images, fonts and other documents.
 
-The app repository remains private. No app license was selected or added by this audit. Do not treat this inventory as legal clearance for code, branding, fonts or screenshots.
+The app repository remains private; no public distribution has occurred. The owner confirms that Follow the Money cleared external release and MIT licensing of PressCockpit. The MIT license file records Jan Daalder as copyright holder. This inventory records the owner's confirmation; it is not an independent legal assessment.
 
 ## First-party license and release decision
 
-External distribution is planned, but no project license has been selected or added. The owner is an FTM employee. Dutch Copyright Act article 7 says that, unless otherwise agreed, the employer is treated as the author when the employee's work consists of creating the relevant works. Whether that rule applies here depends on the role, work and agreements; this inventory does not decide ownership. Obtain FTM's written clearance for external distribution and licensing of this app, including the screenshots and use of FTM branding, before adding a license or publishing it. See the [official article 7 text](https://www.wetten-overheid.nl/wet/BWBR0001886/artikel/7).
-
-After rights are cleared, common choices include MIT for a short permissive license with a copyright and license notice, or Apache-2.0 for a permissive license with an express patent grant and additional notice/change-marking terms. See the [MIT terms](https://opensource.org/license/mit) and [Apache-2.0 terms](https://opensource.org/license/apache-2.0). A proprietary/no-license state is the safer interim position while ownership and release permission are unresolved. Do not add a license until the owner selects one and confirms authority to grant it.
+The owner selected MIT and confirms Follow the Money cleared external release and licensing. The repository's [LICENSE](LICENSE) applies the [MIT License](https://opensource.org/license/mit), with Jan Daalder as the named copyright holder. The MIT terms require the copyright and permission notice to accompany copies or substantial portions of the software. The manual and its embedded font programs remain outside the repository and are not licensed by this file.

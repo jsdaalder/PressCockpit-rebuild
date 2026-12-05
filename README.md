@@ -71,3 +71,7 @@ Secret scanning does not find every credential and does not cover all personal i
 ## Project layout
 
 All app source, tests, and build files are in this repository. Product planning lives in the companion [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md). The code repository is private; its source is not published publicly.
+
+## License
+
+PressCockpit is licensed under the MIT License; see [LICENSE](LICENSE). The license does not grant trademark rights to Follow the Money names or marks.
