@@ -26,6 +26,31 @@ final class ProjectsNavigationTests: XCTestCase {
         XCTFail("Navigation did not settle")
         throw CocoaError(.fileReadUnknown)
     }
+    func testReturnOpensKeyboardSelectedProjectCard() async throws {
+        _ = NSApplication.shared
+        let root = try fixture()
+        let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("drafts"))
+        defer { workspace.close(); try? FileManager.default.removeItem(at: root) }
+        workspace.showPage(.projects)
+        workspace.useProjectsRoot(root, remember: false)
+        try await waitFor { workspace.board?.projects.count == 2 }
+
+        func projectTable(in view: NSView) -> ProjectCardTableView? {
+            if let table = view as? ProjectCardTableView, table.identifier?.rawValue == "Unsorted" { return table }
+            return view.subviews.compactMap { projectTable(in: $0) }.first
+        }
+        let table = try XCTUnwrap(projectTable(in: workspace.window!.contentView!))
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        let enter = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: workspace.window!.windowNumber, context: nil,
+            characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+
+        table.keyDown(with: enter)
+
+        XCTAssertEqual(workspace.selectedProject?.name, "A project")
+        XCTAssertEqual(workspace.displayedPath?.lastPathComponent, "A project")
+    }
     func testHistoryRestoresFoldersBranchesAndRetainsDirtyEditor() async throws {
         _ = NSApplication.shared
         let root = try fixture()

@@ -11,6 +11,18 @@ private final class CloseDecision: NSObject {
 }
 
 @MainActor
+final class ProjectCardTableView: NSTableView {
+    override func keyDown(with event: NSEvent) {
+        if (event.keyCode == 36 || event.keyCode == 76), selectedRow >= 0,
+           let action {
+            _ = NSApp.sendAction(action, to: target, from: self)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
+
+@MainActor
 final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSSearchFieldDelegate, NSSplitViewDelegate {
     enum Page { case notes, projects }
     private static let projectDrag = NSPasteboard.PasteboardType("nl.presscockpit.project")
@@ -1124,7 +1136,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             let projects = board?.projects.filter { $0.column == column } ?? []
             let title = NSTextField(labelWithString: "\(column.rawValue)  \(projects.count)")
             title.font = .boldSystemFont(ofSize: 13)
-            let cards = NSTableView()
+            let cards = ProjectCardTableView()
             configure(cards, label: "\(column.rawValue) projects", rowHeight: 72)
             cards.backgroundColor = .clear
             cards.intercellSpacing = NSSize(width: 0, height: 4)
