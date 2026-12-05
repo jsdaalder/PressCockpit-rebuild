@@ -12,8 +12,10 @@ struct QuickNote: Identifiable, Sendable {
     let modified: Date
     var assignments: [NoteAssignment]
     var isFiled = false
+    var projectName: String?
     var availabilityIssue: String?
     var filedProject: ProjectFolder?
+    var isUnassigned: Bool { assignments.isEmpty && projectName == nil }
 }
 
 struct QuickNotesList: Sendable {
@@ -154,10 +156,19 @@ actor QuickNotesStore {
     func loadRecursively(
         in requestedRoot: URL,
         metadataRoots: [URL] = [],
+        projects: [ProjectFolder] = [],
         progress: (@MainActor @Sendable (QuickNotesList) -> Void)? = nil
     ) async throws -> QuickNotesList {
         try directory(requestedRoot)
         let root = canonicalFileURL(requestedRoot)
+        let projectStore = ProjectStore()
+        let validProjects = projects.filter { project in
+            canonicalFileURL(project.yearURL).standardizedFileURL.path == root.standardizedFileURL.path
+                && (try? projectStore.validate(project)) != nil
+        }
+        func classify(_ note: inout QuickNote) {
+            note.projectName = validProjects.first { isInside(note.url, root: $0.url) }?.name
+        }
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]
         var notes: [QuickNote] = [], issues: [String] = []
         func snapshot() -> QuickNotesList {
@@ -184,7 +195,10 @@ actor QuickNotesStore {
 
             do {
                 let loaded = try load(folder)
-                notes.append(contentsOf: loaded.notes.filter { isInside($0.url, root: root) })
+                for var note in loaded.notes where isInside(note.url, root: root) {
+                    classify(&note)
+                    notes.append(note)
+                }
                 if let issue = loaded.historyIssue { issues.append(issue) }
             } catch { issues.append("Could not read a Quick Notes folder: \(error.localizedDescription)") }
             await progress?(snapshot())
@@ -230,7 +244,10 @@ actor QuickNotesStore {
                 }
             }
             if let filedNotes = try? load(metadataRoot).notes {
-                notes.append(contentsOf: filedNotes.filter { $0.isFiled && isInside($0.url, root: root) })
+                for var note in filedNotes where note.isFiled && isInside(note.url, root: root) {
+                    classify(&note)
+                    notes.append(note)
+                }
             }
         }
 

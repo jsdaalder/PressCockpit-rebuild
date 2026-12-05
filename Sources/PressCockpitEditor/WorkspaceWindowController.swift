@@ -761,8 +761,10 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let generation = notesGeneration
         let draftRoots = quickDraftRoots
         let collectionRoot = notesCollectionRoot
+        let projects = board?.yearURL.standardizedFileURL.path == collectionRoot.standardizedFileURL.path
+            ? board?.projects ?? [] : []
         let createDocsFolder = previousDraftsRoot != nil
-        notesTask = Task { [weak self, notesStore, draftRoots, draftsRoot, collectionRoot, createDocsFolder] in
+        notesTask = Task { [weak self, notesStore, draftRoots, draftsRoot, collectionRoot, projects, createDocsFolder] in
             var issues: [String] = []
             if createDocsFolder {
                 do { _ = try await notesStore.prepareUnassignedDocsDirectory(in: draftsRoot) }
@@ -770,7 +772,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             }
             let loaded: QuickNotesList
             do {
-                loaded = try await notesStore.loadRecursively(in: collectionRoot, metadataRoots: draftRoots) { [weak self] partial in
+                loaded = try await notesStore.loadRecursively(in: collectionRoot, metadataRoots: draftRoots, projects: projects) { [weak self] partial in
                     guard let self, generation == notesGeneration, !Task.isCancelled else { return }
                     if quickNotes.map(\.url) != partial.notes.map(\.url) {
                         quickNotes = partial.notes
@@ -801,7 +803,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     private func renderNotes() {
         isRendering = true
-        noteURLs = quickNotes.filter { filter.selectedSegment != 1 || $0.assignments.isEmpty }.map(\.url)
+        noteURLs = quickNotes.filter { filter.selectedSegment != 1 || $0.isUnassigned }.map(\.url)
         if let active = activeNote?.fileURL, !isUntouchedCapture, path(active, isInside: notesCollectionRoot),
             !noteURLs.contains(where: { $0.standardizedFileURL == active.standardizedFileURL })
         {
@@ -2148,7 +2150,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if draft && NoteFilename.isTemporary(url) { cell.textField?.stringValue = "Draft · " + url.lastPathComponent.dropFirst(6).prefix(19) }
             var subtitle =
                 item.map {
-                    let location = $0.assignments.isEmpty ? "Unassigned"
+                    let location = $0.assignments.isEmpty ? ($0.projectName.map { "In \($0)" } ?? "Unassigned")
                         : ($0.isFiled ? "Filed in " : "Copied to ") + $0.assignments.map(\.project).joined(separator: ", ")
                     return $0.availabilityIssue == nil ? location : "Unavailable · " + location
                 } ?? "Open file · \(url.deletingLastPathComponent().lastPathComponent)"

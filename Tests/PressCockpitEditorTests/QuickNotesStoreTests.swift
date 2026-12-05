@@ -66,6 +66,37 @@ final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(loaded.notes.first(where: { $0.url.lastPathComponent == "nested.md" })?.assignments.map(\.project), ["Project"])
         XCTAssertEqual(progress.snapshot().first, ["root.md"])
     }
+    func testProjectNotesStayRecentButAreNotUnassignedWithoutFilenameInference() async throws {
+        let projectsRoot = try folder(); defer { try? manager.removeItem(at: projectsRoot) }
+        let yearRoot = projectsRoot.appendingPathComponent("2026")
+        let projectNote = yearRoot.appendingPathComponent("unsorted/Actual Project/docs/source-note.md")
+        let looseNote = yearRoot.appendingPathComponent("Loose Project/notes/ordinary.md")
+        let rootNote = yearRoot.appendingPathComponent("Actual Project.md")
+        let unassignedNote = yearRoot.appendingPathComponent("unassigned_notes/capture.md")
+        try manager.createDirectory(at: projectNote.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.createDirectory(at: looseNote.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try manager.createDirectory(at: unassignedNote.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for url in [projectNote, looseNote, rootNote, unassignedNote] { try Data("synthetic".utf8).write(to: url) }
+
+        let assignment = NoteAssignment(project: "Historical assignment", path: yearRoot.appendingPathComponent("copy.md").path)
+        let store = QuickNotesStore()
+        try await store.recordAssignment(in: yearRoot, source: projectNote, project: assignment.project,
+                                         destination: URL(fileURLWithPath: assignment.path))
+        let board = try await ProjectStore().load(projectsRoot: projectsRoot, year: 2026)
+        XCTAssertEqual(board.projects.count, 2)
+        for project in board.projects { XCTAssertNoThrow(try ProjectStore().validate(project)) }
+        let loaded = try await store.loadRecursively(in: yearRoot, projects: board.projects)
+        let byName = Dictionary(uniqueKeysWithValues: loaded.notes.map { ($0.url.lastPathComponent, $0) })
+
+        XCTAssertEqual(byName["source-note.md"]?.projectName, "Actual Project")
+        XCTAssertEqual(byName["ordinary.md"]?.projectName, "Loose Project")
+        XCTAssertNil(byName["Actual Project.md"]?.projectName)
+        XCTAssertNil(byName["capture.md"]?.projectName)
+        XCTAssertFalse(try XCTUnwrap(byName["ordinary.md"]).isUnassigned)
+        XCTAssertTrue(try XCTUnwrap(byName["Actual Project.md"]).isUnassigned)
+        XCTAssertEqual(byName["source-note.md"]?.assignments, [assignment])
+        XCTAssertEqual(Set(byName.keys), Set(["source-note.md", "ordinary.md", "Actual Project.md", "capture.md"]))
+    }
     func testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation() async throws {
         let root = try folder(); defer { try? manager.removeItem(at: root) }
         let store = QuickNotesStore(), draft = try await store.create(in: root)
