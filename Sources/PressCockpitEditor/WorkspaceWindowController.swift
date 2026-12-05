@@ -334,7 +334,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let accent = WorkspaceSurface(WorkspaceAppearance.orange)
         accent.widthAnchor.constraint(equalToConstant: 28).isActive = true
         accent.heightAnchor.constraint(equalToConstant: 3).isActive = true
-        let nav = stack([brand, accent, notesNav, projectsNav, docsNav], vertical: true)
+        let nav = stack([brand, accent, projectsNav, notesNav, docsNav], vertical: true)
         nav.setCustomSpacing(26, after: accent)
         nav.spacing = 8
         for control in [notesNav, projectsNav, docsNav] { control.widthAnchor.constraint(equalTo: nav.widthAnchor).isActive = true }
