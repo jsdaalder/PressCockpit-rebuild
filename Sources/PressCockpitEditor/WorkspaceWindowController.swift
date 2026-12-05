@@ -254,7 +254,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     private func configureNoteActionButton(_ control: NSButton, prominent: Bool = false) {
         control.controlSize = .regular
         control.bezelStyle = .rounded
-        control.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        let height = control.heightAnchor.constraint(equalToConstant: 34)
+        height.priority = NSLayoutConstraint.Priority(999)
+        height.isActive = true
         if prominent {
             control.bezelColor = WorkspaceAppearance.orange
             control.contentTintColor = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
@@ -365,6 +367,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         changeLocationButton.controlSize = .small
         let footer = stack([pathControl, changeLocationButton])
         let footerContainer = WorkspaceSurface(WorkspaceAppearance.paper)
+        footerContainer.heightAnchor.constraint(equalToConstant: 48).isActive = true
         pin(footer, in: footerContainer, inset: 9)
         pathControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let pageContainer = NSView()
@@ -476,6 +479,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         noteControlArea.translatesAutoresizingMaskIntoConstraints = false
         noteActionsHeader.translatesAutoresizingMaskIntoConstraints = false
         filenameRow.translatesAutoresizingMaskIntoConstraints = false
+        noteControlArea.addSubview(noteActionsHeader)
+        noteControlArea.addSubview(filenameRow)
         NSLayoutConstraint.activate([
             noteControlArea.heightAnchor.constraint(equalToConstant: 66),
             noteActionsHeader.topAnchor.constraint(equalTo: noteControlArea.topAnchor),
@@ -487,8 +492,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             filenameRow.trailingAnchor.constraint(equalTo: noteControlArea.trailingAnchor),
             filenameRow.heightAnchor.constraint(equalToConstant: 28),
         ])
-        noteControlArea.addSubview(noteActionsHeader)
-        noteControlArea.addSubview(filenameRow)
         let writing = stack([noteControlArea, noteLabel, editorContainer], vertical: true)
         editorContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
         for view in [noteControlArea, noteLabel, editorContainer] {
@@ -1391,6 +1394,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         filesScroll.isHidden = selectedProject == nil
         noteActionsHeader.isHidden = isUntouchedCapture
         filenameRow.isHidden = isUntouchedCapture
+        copyButton.isHidden = isUntouchedCapture
         copyButton.isEnabled = activeNote != nil && !isUntouchedCapture && !isCopying && !isOpening
         filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
         renameButton.isEnabled = filenameField.isEnabled
