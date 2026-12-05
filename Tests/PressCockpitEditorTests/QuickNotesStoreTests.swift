@@ -112,6 +112,34 @@ final class QuickNotesStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(loaded.notes.first?.projectName, "Loose Project")
         XCTAssertFalse(try XCTUnwrap(loaded.notes.first).isUnassigned)
     }
+    func testOrdinaryFinderProjectsStayVisibleAcrossEmptyAndAmbiguousLayouts() async throws {
+        let projectsRoot = try folder(); defer { try? manager.removeItem(at: projectsRoot) }
+        let yearRoot = projectsRoot.appendingPathComponent("2026")
+        let layouts: [(String, String?)] = [
+            ("Empty Project", nil),
+            ("Notes Project", "notes/ordinary.md"),
+            ("Ambiguous Readme", "notes/README.md"),
+            ("Nested Briefing", "reference/Reference.docx")
+        ]
+        try manager.createDirectory(at: yearRoot.appendingPathComponent("unsorted"), withIntermediateDirectories: true)
+        for (name, relativeNote) in layouts {
+            let project = yearRoot.appendingPathComponent(name, isDirectory: true)
+            try manager.createDirectory(at: project, withIntermediateDirectories: true)
+            if let relativeNote {
+                let note = project.appendingPathComponent(relativeNote)
+                try manager.createDirectory(at: note.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("ordinary".utf8).write(to: note)
+            }
+        }
+
+        let board = try await ProjectStore().load(projectsRoot: projectsRoot, year: 2026)
+        XCTAssertEqual(Set(board.projects.map(\.name)), Set(layouts.map(\.0)))
+        let loaded = try await QuickNotesStore().loadRecursively(in: yearRoot, projects: board.projects)
+        for note in loaded.notes {
+            XCTAssertNotNil(note.projectName, "\(note.url.path) should retain project ownership")
+            XCTAssertFalse(note.isUnassigned)
+        }
+    }
     func testAssignmentSurvivesRelaunchRenameAndReplacementReconciliation() async throws {
         let root = try folder(); defer { try? manager.removeItem(at: root) }
         let store = QuickNotesStore(), draft = try await store.create(in: root)

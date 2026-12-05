@@ -370,7 +370,8 @@ actor ProjectStore {
                 try Task.checkCancellation()
                 if directory == yearURL, Self.noteStorageFolders.contains(folder.lastPathComponent.lowercased()) { continue }
                 if directory == yearURL, categories.contains(where: { $0.rawValue.caseInsensitiveCompare(folder.lastPathComponent) == .orderedSame }) { continue }
-                if directory == yearURL, isOrganised, unregisteredCategories.contains(where: { $0.isCategoryContainer && $0.url.standardizedFileURL == folder.standardizedFileURL }) { continue }
+                // A loose folder can resemble a category by accident. Keep it visible
+                // as a project until the user explicitly registers it as a category.
                 let info = try folder.resourceValues(forKeys: directoryKeys)
                 guard info.isDirectory == true, info.isSymbolicLink != true, info.isAliasFile != true else { continue }
                 let id = try identity(folder)
