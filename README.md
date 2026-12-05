@@ -13,6 +13,18 @@ PressCockpit has two pages:
 
 The app is under active development. For the full product scope and decisions, see the [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md).
 
+## Screenshots
+
+These screenshots use fictional notes and projects.
+
+### Quick Notes
+
+![Quick Notes showing a fictional note and sample note list](Screenshots/quick-notes.png)
+
+### Projects
+
+![Projects kanban board showing fictional projects across six columns](Screenshots/projects-board.png)
+
 ## Run
 
 From this repository, run:
