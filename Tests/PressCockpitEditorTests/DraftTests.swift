@@ -86,7 +86,8 @@ final class DraftTests: XCTestCase {
     func testNewNoteAndCloseFlushDraftsButStartupBeginsFresh() async throws {
         _ = NSApplication.shared
         let root = try root(); defer { try? FileManager.default.removeItem(at: root) }
-        let workspace = WorkspaceWindowController(draftsRoot: root)
+        let drafts = root.appendingPathComponent("drafts")
+        let workspace = WorkspaceWindowController(draftsRoot: drafts)
         workspace.startCapture(); workspace.present()
         let first = try XCTUnwrap(workspace.activeNote)
         insert("first call", in: first)
@@ -99,7 +100,7 @@ final class DraftTests: XCTestCase {
         workspace.window!.performClose(nil)
         try await waitUntil { workspace.activeNote == nil }
         XCTAssertEqual(try String(contentsOf: second.fileURL!, encoding: .utf8), "second call")
-        let reopened = WorkspaceWindowController(draftsRoot: root)
+        let reopened = WorkspaceWindowController(draftsRoot: drafts)
         reopened.startCapture()
         let fresh = try XCTUnwrap(reopened.activeNote)
         defer { reopened.activeNote?.close(); reopened.close(); workspace.close() }
