@@ -55,6 +55,17 @@ scripts/swiftpm.sh test
 
 The wrapper keeps build products and caches outside the synced project folders. Tests use temporary sample files rather than personal notes.
 
+## Native design reference
+
+The proposed shared design system has a separate synthetic AppKit reference app:
+
+```sh
+scripts/run-design-preview.sh
+scripts/check-ui.sh
+```
+
+It uses fictional in-memory content and its own app identity. It does not change the working app or its files. The [reference notes](Experiments/2026-12-05-design-system/README.md) describe the review states, checks and remaining production-adoption gate. Build output stays under `/private/tmp`.
+
 ## Project layout
 
 All app source, tests, and build files are in this repository. Product planning lives in the companion [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md). The code repository is private; its source is not published publicly.
