@@ -32,7 +32,7 @@ A draft lifecycle test now uses its own collection instead of recursively scanni
 
 Native review on macOS 27.2.1 / Xcode 27.2 (27B52), SDK 27.2, verified fresh capture, real project Markdown opening, Modified → Saved feedback, Undo after Save, board/folder hierarchy, initial 280-point list width and real cross-page Back/Forward without replacing the live editor. Native review caught and corrected collapsed filename/board space, floating file labels, initial note-list sizing and repeated board headings. Existing generated-draft assignment naming is preserved despite now displaying its filename in the header.
 
-Full VoiceOver speech/navigation, Increase Contrast/Reduce Transparency/Reduce Motion and macOS 14 runtime checks remain unverified. A synthetic physical drag attempt did not move a card; automated drag-adapter tests are the available evidence. The target still compiles for macOS 14, with newer toolbar APIs availability-guarded. The running user app and live notes were not restarted or used.
+Full VoiceOver speech/navigation, Increase Contrast/Reduce Transparency/Reduce Motion and macOS 14 runtime checks remain unverified. The user confirmed on 2026-12-06 that dragging project cards works, in addition to the passing automated drag-adapter tests. This closes the physical-drag verification gap noted in the handoff. The target still compiles for macOS 14, with newer toolbar APIs availability-guarded. The running user app and live notes were not restarted or used.
 
 ## Future changes
 
