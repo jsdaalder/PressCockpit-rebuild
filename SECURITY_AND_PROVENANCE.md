@@ -57,8 +57,8 @@ Secret scanning covers recognized credential patterns in staged changes and outg
 - logs, test output and build metadata containing local paths or account details;
 - embedded or attached PDFs, Office files, images, fonts and other documents.
 
-The app repository remains private; no public distribution has occurred. The owner confirms that Follow the Money cleared external release and MIT licensing of PressCockpit. The MIT license file records Jan Daalder as copyright holder. This inventory records the owner's confirmation; it is not an independent legal assessment.
+The app repository remains private; no public distribution has occurred. The owner describes PressCockpit as a personal spare-time project. The MIT license file records Jan Daalder as copyright holder.
 
 ## First-party license and release decision
 
-The owner selected MIT and confirms Follow the Money cleared external release and licensing. The repository's [LICENSE](LICENSE) applies the [MIT License](https://opensource.org/license/mit), with Jan Daalder as the named copyright holder. The MIT terms require the copyright and permission notice to accompany copies or substantial portions of the software. The manual and its embedded font programs remain outside the repository and are not licensed by this file.
+The owner selected MIT for PressCockpit. The repository's [LICENSE](LICENSE) applies the [MIT License](https://opensource.org/license/mit), with Jan Daalder as the named copyright holder. The MIT terms require the copyright and permission notice to accompany copies or substantial portions of the software. This records the project's license choice; it does not claim endorsement or approval by Follow the Money. The manual and its embedded font programs remain outside the repository and are not licensed by this file.

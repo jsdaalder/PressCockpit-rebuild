@@ -12,19 +12,7 @@ PressCockpit has three pages:
 - **Projects** shows project folders as a kanban board. A project's column reflects its folder in Finder. Open a project to browse its files, or open a Markdown file in Quick Notes.
 - **Docs** collects regular files in the selected year's `unassigned_docs` folder. Add, paste, or drop files, then move them into a project's `doc` folder. Docs can list assigned files without editing their contents.
 
-The app is under active development. For the full product scope and decisions, see the [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md).
-
-## Screenshots
-
-These screenshots use fictional notes and projects.
-
-### Quick Notes
-
-![Quick Notes showing a fictional note and sample note list](Screenshots/quick-notes.png)
-
-### Projects
-
-![Projects kanban board showing fictional projects across six columns](Screenshots/projects-board.png)
+The app is under active development.
 
 ## Run
 
@@ -57,7 +45,7 @@ The wrapper keeps build products and caches outside the synced project folders. 
 
 ## Native design reference
 
-The approved visual system uses shared roles and components in the app. Its presentation contract lives in the planning project's [visual-system.md](../../../Projects/2026/non-journalism/presscockpit_rebuild/Designs/visual-system.md).
+The approved visual system uses shared roles and components in the app.
 
 ```sh
 scripts/run-design-preview.sh
@@ -92,7 +80,7 @@ Secret scanning does not find every credential and does not cover all personal i
 
 ## Project layout
 
-All app source, tests, and build files are in this repository. Product planning lives in the companion [planning project](../../../Projects/2026/non-journalism/presscockpit_rebuild/START_HERE.md). The code repository is private; its source is not published publicly.
+All app source, tests, and build files are in this repository. The code repository is private; its source is not published publicly.
 
 ## License
 
