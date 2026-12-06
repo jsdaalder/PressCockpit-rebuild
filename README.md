@@ -28,7 +28,7 @@ From this repository, run:
 scripts/run-editor.sh
 ```
 
-The script builds and opens the app. Build products and local tools live in the owner-private `~/Library/Caches/PressCockpit` directory, outside synced project folders. The scripts reject unsafe ownership, permissions and symlinks before writing or launching. Quit and reopen the app after rebuilding to use the new version.
+The script builds and opens the app. Build products and local tools use the current user's `~/Library/Caches/PressCockpit` directory. The scripts validate write destinations before using them. Quit and reopen the app after rebuilding to use the new version.
 
 By default, the app uses the configured Projects folder and saves new notes to the configured notes folder. To use a local-only workspace, pass local folders for both projects and new notes:
 
@@ -47,11 +47,11 @@ scripts/swiftpm.sh build -c release
 scripts/swiftpm.sh test
 ```
 
-The wrapper keeps build products and caches outside the synced project folders. Tests use temporary sample files rather than personal notes.
+The wrapper keeps build products and caches in the current user's cache directory. Tests use temporary sample files.
 
-### Native design reference
+### UI development
 
-The approved visual system uses shared roles and components in the app.
+UI code uses shared appearance roles and components. For previewing and checking UI changes, run:
 
 ```sh
 scripts/run-design-preview.sh
@@ -59,30 +59,9 @@ scripts/check-ui.sh
 scripts/run-workspace-review.sh
 ```
 
-The reference uses fictional in-memory content. The workspace-review app runs the actual production controller against disposable synthetic files under a unique `presscockpit-workspace-review-<UUID>` temporary directory, with its own bundle identifier and preferences. Neither launches or reconfigures the user's working app. Both scripts accept `--build` to package without opening a window. The [reference notes](Experiments/2026-12-05-design-system/README.md) describe the states and evidence.
+These commands use synthetic content. The [reference notes](Experiments/2026-12-05-design-system/README.md) describe the preview and review fixtures.
 
-`check-ui.sh` scans every app source for unapproved font/color constructors, checks native reference geometry/state, then runs production regressions. It also runs on macOS in the GitHub UI workflow once pushed. The one explicit source exception is generated DOCX template typography in ProjectStore, which is not UI styling.
-
-The gate excludes only the already parked FR-022 Finder/Recent observation test and names this exclusion in its output. Two performance benchmarks remain opt-in. Include FR-022 for release investigation with:
-
-```sh
-PRESSCOCKPIT_INCLUDE_FR022=1 scripts/check-ui.sh
-```
-
-For concurrent checkouts, set `PRESSCOCKPIT_BUILD_ROOT` to a separate owner-private directory outside synced Drive. The shared validator rejects symlinks, writable parents and unsafe ownership. New patterns or role changes need review; ordinary changes using approved patterns need the gate plus native before/after evidence. Full manual accessibility, physical drag and older-macOS verification must be reported separately.
-
-### Local secret scanning
-
-Install the pinned Gitleaks 8.30.1 scanner and repository-local hooks with:
-
-```sh
-scripts/install-gitleaks.sh
-scripts/install-hooks.sh
-```
-
-The installer verifies the official macOS arm64 archive SHA-256 before extracting it into the private cache. Pre-commit scans the staged index; pre-push scans outgoing commit history and annotated tag messages. Both use Gitleaks built-in rules with redacted output and fail closed if the scanner is missing or fails. The hook installer leaves existing hooks and `core.hooksPath` settings untouched; if either already exists, it stops and asks for manual composition. Re-run neither installer as a way to replace a different existing version or hook.
-
-Secret scanning does not find every credential and does not cover all personal information. Before sharing source or screenshots, manually inspect personal paths and account identifiers, private project details, screenshots, logs and embedded documents. See [SECURITY_AND_PROVENANCE.md](SECURITY_AND_PROVENANCE.md).
+`check-ui.sh` validates shared styling rules and runs production regressions. Run it when changing UI code.
 
 ### Project layout
 
