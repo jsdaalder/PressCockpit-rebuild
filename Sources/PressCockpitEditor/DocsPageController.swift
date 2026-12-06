@@ -31,7 +31,6 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     private let store = DocsStore()
     private let preferences: UserDefaults
     private let addButton = NSButton(title: "Add Files…", target: nil, action: nil)
-    private let refreshButton = NSButton(title: "Refresh", target: nil, action: nil)
     private let moreButton = NSButton(title: "More ▾", target: nil, action: nil)
     private let filter = NSSegmentedControl(labels: ["Unassigned", "Assigned"], trackingMode: .selectOne,
                                             target: nil, action: nil)
@@ -39,7 +38,11 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     private let table = DocsTableView()
     private let scroll = NSScrollView()
     private let emptyState = NSTextField(labelWithString: "")
-    private let detail = NSTextField(labelWithString: "Select a file to see its location")
+    private let feedback = WorkspaceFeedbackView()
+    private let splitView = NSSplitView()
+    private let detailName = WorkspaceComponents.label("Select a file")
+    private let detailStatus = WorkspaceComponents.label("Select a file to see its status", metadata: true)
+    private let detailLocation = NSTextField(wrappingLabelWithString: "")
     private let assignButton = NSButton(title: "Assign to project…", target: nil, action: nil)
     private let openButton = NSButton(title: "Open", target: nil, action: nil)
     private let finderButton = NSButton(title: "Reveal in Finder", target: nil, action: nil)
@@ -50,7 +53,10 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     private var selectedID: String?
     private var generation = 0
     private var isWorking = false
-    var onStatus: ((String) -> Void)?
+    private var workingMessage: String?
+    private var outcomeMessage: String?
+    private var outcomeIsFailure = false
+    private var loadState: WorkspaceLoadState = .loaded(count: 0)
     var onVisitChanged: (() -> Void)?
 
     init(preferences: UserDefaults = .standard) {
@@ -64,15 +70,12 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         addButton.bezelColor = WorkspaceAppearance.orange
         WorkspaceComponents.setTitle(addButton.title, on: addButton, role: .primary)
         addButton.setAccessibilityLabel("Add files to Docs")
-        refreshButton.target = self; refreshButton.action = #selector(refresh)
-        refreshButton.setAccessibilityLabel("Refresh Docs")
         moreButton.target = self; moreButton.action = #selector(showMore(_:))
         moreButton.setAccessibilityLabel("More Docs actions")
         filter.selectedSegment = 0
         filter.target = self; filter.action = #selector(filterChanged)
         filter.setAccessibilityLabel("Docs list filter")
-        search.placeholderString = "Search files"
-        search.setAccessibilityLabel("Search Docs by filename")
+        updateSearchScope()
         search.target = self; search.action = #selector(searchChanged)
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("docs-item")))
         table.headerView = nil
@@ -91,18 +94,21 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         emptyState.alignment = .center
         emptyState.textColor = .secondaryLabelColor
         emptyState.font = WorkspaceAppearance.Typography.body
-        detail.font = WorkspaceAppearance.Typography.metadata
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingMiddle
-        detail.setAccessibilityLabel("Selected Docs file location")
+        detailName.font = WorkspaceAppearance.Typography.item
+        detailName.setAccessibilityLabel("Selected Docs filename")
+        detailLocation.font = WorkspaceAppearance.Typography.metadata
+        detailLocation.textColor = .secondaryLabelColor
+        detailLocation.lineBreakMode = .byTruncatingMiddle
+        detailLocation.setAccessibilityLabel("Selected Docs storage location")
+        feedback.action.target = self; feedback.action.action = #selector(refresh)
         assignButton.target = self; assignButton.action = #selector(assignSelected)
         assignButton.setAccessibilityLabel("Assign selected file to project")
+        assignButton.bezelColor = WorkspaceAppearance.orange
+        WorkspaceComponents.setTitle(assignButton.title, on: assignButton, role: .primary)
         openButton.target = self; openButton.action = #selector(openSelected)
         finderButton.target = self; finderButton.action = #selector(revealSelected)
 
-        let toolbar = NSStackView(views: [NSTextField(labelWithString: "Docs"), NSView(), refreshButton, moreButton, addButton])
-        (toolbar.arrangedSubviews.first as? NSTextField)?.font = WorkspaceAppearance.Typography.heading
-        toolbar.spacing = 8
+        let toolbar = WorkspaceComponents.stack([NSView(), moreButton, addButton])
         let list = NSView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         list.addSubview(scroll)
@@ -118,23 +124,38 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
             emptyState.leadingAnchor.constraint(greaterThanOrEqualTo: list.leadingAnchor, constant: 12),
             emptyState.trailingAnchor.constraint(lessThanOrEqualTo: list.trailingAnchor, constant: -12),
         ])
-        let listColumn = NSStackView(views: [filter, search, list])
+        let searchRow = WorkspaceComponents.stack([filter, search])
+        searchRow.alignment = .centerY
+        filter.setContentHuggingPriority(.required, for: .horizontal)
+        search.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let listColumn = NSStackView(views: [searchRow, feedback, list])
         listColumn.orientation = .vertical
         listColumn.alignment = .leading
-        listColumn.spacing = 10
-        for item in [filter, search, list] { item.widthAnchor.constraint(equalTo: listColumn.widthAnchor).isActive = true }
-        listColumn.setCustomSpacing(2, after: search)
-        listColumn.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
-        let actions = NSStackView(views: [assignButton, openButton, finderButton])
+        listColumn.spacing = WorkspaceAppearance.Metrics.gap
+        searchRow.widthAnchor.constraint(equalTo: listColumn.widthAnchor).isActive = true
+        list.widthAnchor.constraint(equalTo: listColumn.widthAnchor).isActive = true
+        listColumn.widthAnchor.constraint(greaterThanOrEqualToConstant: 390).isActive = true
+        let actions = WorkspaceComponents.stack([assignButton, openButton, finderButton])
         actions.spacing = 8
-        let content = NSStackView(views: [toolbar, listColumn, detail, actions])
+        let inspector = WorkspaceComponents.stack([
+            detailName, detailStatus, detailLocation, NSView(), actions,
+        ], vertical: true, spacing: WorkspaceAppearance.Metrics.section)
+        inspector.alignment = .leading
+        inspector.widthAnchor.constraint(greaterThanOrEqualToConstant: 350).isActive = true
+        detailLocation.widthAnchor.constraint(equalTo: inspector.widthAnchor).isActive = true
+        actions.widthAnchor.constraint(equalTo: inspector.widthAnchor).isActive = true
+        splitView.isVertical = true
+        splitView.dividerStyle = .thin
+        splitView.setAccessibilityLabel("Docs files and selected file details")
+        splitView.addArrangedSubview(listColumn)
+        splitView.addArrangedSubview(inspector)
+        let content = NSStackView(views: [toolbar, splitView])
         content.orientation = .vertical
         content.alignment = .leading
-        content.spacing = 14
+        content.spacing = WorkspaceAppearance.Metrics.section
         toolbar.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
-        listColumn.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
-        listColumn.heightAnchor.constraint(greaterThanOrEqualToConstant: 250).isActive = true
-        detail.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        splitView.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        splitView.heightAnchor.constraint(greaterThanOrEqualToConstant: 250).isActive = true
         content.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(content)
         NSLayoutConstraint.activate([
@@ -145,13 +166,19 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         ])
         table.reloadData()
         updateSelectionControls()
+        updateFeedback()
     }
 
     func setContext(yearURL: URL?, projects: [ProjectFolder]) {
         let changedYear = self.yearURL?.standardizedFileURL != yearURL?.standardizedFileURL
         self.yearURL = yearURL?.standardizedFileURL
         self.projects = projects
-        if changedYear { selectedID = nil }
+        if changedYear {
+            selectedID = nil
+            collection = nil
+            outcomeMessage = nil
+            loadState = .loaded(count: 0)
+        }
     }
 
     var visitState: (id: String?, filter: Int) { (selectedID, filter.selectedSegment) }
@@ -168,26 +195,35 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     func pasteFromMenu() { pasteFromClipboard() }
 
     @objc func refresh() {
+        generation += 1
+        let current = generation
         guard let yearURL else {
             collection = nil
+            loadState = .loaded(count: 0)
             render()
             return
         }
-        generation += 1
-        let current = generation
+        loadState = .loading(visibleCount: itemCount)
+        render()
         Task { [weak self, store] in
             do {
                 let result = try await store.load(yearURL: yearURL, projects: self?.projects ?? [])
                 guard let self, current == generation else { return }
                 collection = result
+                loadState = result.issue.map { .failed($0, visibleCount: result.unassigned.count + result.assigned.count) }
+                    ?? .loaded(count: result.unassigned.count + result.assigned.count)
                 render()
                 maybeOfferLegacyMove()
             } catch {
                 guard let self, current == generation else { return }
-                onStatus?("Could not load Docs: \(error.localizedDescription)")
+                let message = "Could not load Docs: \(error.localizedDescription)"
+                loadState = .failed(message, visibleCount: itemCount)
+                render()
             }
         }
     }
+
+    private var itemCount: Int { (collection?.unassigned.count ?? 0) + (collection?.assigned.count ?? 0) }
 
     private func items() -> [DocsItem] {
         let source = filter.selectedSegment == 0 ? collection?.unassigned ?? [] : collection?.assigned ?? []
@@ -205,13 +241,15 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
             selectedID = nil
             table.deselectAll(nil)
         }
+        let isLoaded: Bool = { if case .loaded = loadState { true } else { false } }()
         let isUnassigned = filter.selectedSegment == 0
         emptyState.stringValue = yearURL == nil ? "Choose a Projects folder to use Docs."
-            : filteredItems.isEmpty ? (search.stringValue.isEmpty
+            : isLoaded && filteredItems.isEmpty ? (search.stringValue.isEmpty
                 ? (isUnassigned ? "No unassigned files. Add files, paste an image or URL, or drop files here." : "No assigned files in this year.")
                 : "No files match this search.") : ""
-        emptyState.isHidden = !filteredItems.isEmpty
+        emptyState.isHidden = !(yearURL == nil || (isLoaded && filteredItems.isEmpty))
         updateSelectionControls()
+        updateFeedback()
     }
 
     private func updateSelectionControls() {
@@ -220,8 +258,72 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         assignButton.isEnabled = selected != nil && !isWorking && !projects.isEmpty
         openButton.isEnabled = selected != nil && !isWorking
         finderButton.isEnabled = selected != nil && !isWorking
-        detail.stringValue = selected.map { "\($0.location == .assigned ? "Assigned to \($0.projectName ?? "project") · " : "")\($0.url.path)" }
-            ?? "Select a file to see its location"
+        detailName.stringValue = selected?.name ?? "Select a file"
+        detailName.toolTip = selected?.name
+        detailStatus.stringValue = selected.map { item in
+            switch item.location {
+            case .assigned: "Assigned to \(item.projectName ?? "project")"
+            case .legacy: "Legacy intake · awaiting move"
+            case .inbox: "Unassigned · added \(item.date.formatted(date: .abbreviated, time: .shortened))"
+            }
+        } ?? "Select a file to see its status"
+        detailLocation.stringValue = selected.map { item in
+            switch item.location {
+            case .assigned: "\(item.projectName ?? "Project") / doc"
+            case .legacy: "unassigned_notes / unassigned_docs"
+            case .inbox: "\(yearURL?.lastPathComponent ?? "Year") / unassigned_docs"
+            }
+        } ?? ""
+        detailLocation.toolTip = selected?.url.path
+        detailLocation.isHidden = selected == nil
+        addButton.isEnabled = yearURL != nil && !isWorking
+        moreButton.isEnabled = !isWorking
+        updateFeedback()
+    }
+
+    private func updateFeedback() {
+        guard yearURL != nil else { feedback.isHidden = true; return }
+        if let workingMessage {
+            feedback.showActivity(workingMessage)
+            return
+        }
+        switch loadState {
+        case .loading:
+            feedback.update(loadState, noun: "Docs")
+            feedback.isHidden = false
+        case .failed:
+            feedback.update(loadState, noun: "Docs")
+            feedback.isHidden = false
+        case .loaded:
+            if let outcomeMessage {
+                feedback.showMessage(outcomeMessage, isFailure: outcomeIsFailure)
+            } else { feedback.isHidden = true }
+        }
+    }
+
+    private func beginWork(_ message: String) {
+        isWorking = true
+        workingMessage = message
+        outcomeMessage = nil
+        updateSelectionControls()
+    }
+
+    private func endWork() {
+        isWorking = false
+        workingMessage = nil
+        updateSelectionControls()
+    }
+
+    private func setOutcome(_ message: String, isFailure: Bool = false) {
+        outcomeMessage = message
+        outcomeIsFailure = isFailure
+        updateFeedback()
+    }
+
+    private func updateSearchScope() {
+        let scope = filter.selectedSegment == 1 ? "filenames or project names" : "filenames"
+        search.placeholderString = "Search \(scope)"
+        search.setAccessibilityLabel("Search Docs by \(scope)")
     }
 
     private func item(at row: Int) -> DocsItem? { filteredItems.indices.contains(row) ? filteredItems[row] : nil }
@@ -280,7 +382,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         onVisitChanged?()
     }
 
-    @objc private func filterChanged() { selectedID = nil; render(); onVisitChanged?() }
+    @objc private func filterChanged() { selectedID = nil; updateSearchScope(); render(); onVisitChanged?() }
     @objc private func searchChanged() { render() }
 
     @objc private func addFiles() {
@@ -304,14 +406,16 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
                                 ("Reveal selected file in Finder", #selector(revealSelected))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
-            item.isEnabled = title != "Move legacy files…" || (collection?.unassigned.contains { $0.location == .legacy } == true)
+            if title == "Move legacy files…" {
+                item.isEnabled = collection?.unassigned.contains { $0.location == .legacy } == true
+            } else { item.isEnabled = selectedURL != nil }
             menu.addItem(item)
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
 
     private func pasteFromClipboard() {
-        guard yearURL != nil else { onStatus?("Choose a Projects folder before adding files."); return }
+        guard yearURL != nil else { setOutcome("Choose a Projects folder before adding files.", isFailure: true); return }
         _ = importPasteboard(NSPasteboard.general)
     }
 
@@ -337,7 +441,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
 
     private func importFiles(_ urls: [URL]) async {
         guard let yearURL, !isWorking else { return }
-        isWorking = true; updateSelectionControls()
+        beginWork("Adding \(urls.count) file\(urls.count == 1 ? "" : "s")…")
         var added: [URL] = [], failures: [String] = []
         for source in urls {
             do {
@@ -348,30 +452,40 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
                 }
             } catch { failures.append("\(source.lastPathComponent): \(error.localizedDescription)") }
         }
-        isWorking = false
-        if !added.isEmpty { onStatus?("Added \(added.count) file\(added.count == 1 ? "" : "s") to Docs.") }
-        if !failures.isEmpty { onStatus?(failures.joined(separator: "\n")) }
+        endWork()
+        let result = [
+            added.isEmpty ? nil : "Added \(added.count) file\(added.count == 1 ? "" : "s") to Docs.",
+            failures.isEmpty ? nil : failures.joined(separator: "\n"),
+            added.isEmpty && failures.isEmpty ? "No files were added." : nil,
+        ].compactMap { $0 }.joined(separator: "\n")
+        setOutcome(result, isFailure: !failures.isEmpty)
         refresh()
     }
 
     private func importGenerated(_ data: Data, preferredName: String) async {
         guard let yearURL, !isWorking else { return }
-        isWorking = true; updateSelectionControls()
+        beginWork("Adding pasted image…")
         do {
             do { _ = try await store.writeGeneratedFile(data, named: preferredName, into: yearURL) }
             catch where (error as NSError).code == CocoaError.fileWriteFileExists.rawValue {
-                guard await confirmKeepBoth(preferredName) else { isWorking = false; updateSelectionControls(); return }
+                guard await confirmKeepBoth(preferredName) else {
+                    endWork(); setOutcome("Adding the pasted image was canceled."); return
+                }
                 _ = try await store.writeGeneratedFile(data, named: preferredName, into: yearURL, keepBoth: true)
             }
-            onStatus?("Added \(preferredName) to Docs.")
+            endWork()
+            setOutcome("Added \(preferredName) to Docs.")
             refresh()
-        } catch { onStatus?("Could not add pasted image: \(error.localizedDescription)") }
-        isWorking = false; updateSelectionControls()
+        } catch {
+            endWork()
+            setOutcome("Could not add pasted image: \(error.localizedDescription)", isFailure: true)
+            refresh()
+        }
     }
 
     private func importWebPage(_ url: URL) async {
         guard let yearURL, !isWorking else { return }
-        isWorking = true; updateSelectionControls()
+        beginWork("Capturing web page…")
         let capture = WebPagePDFCapture()
         let captured: (data: Data, title: String)
         do {
@@ -380,24 +494,33 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
             do {
                 let name = Self.safeBaseName(url.host ?? "Web page", fallback: "Web page") + ".webloc"
                 let linkURL = try await writeGenerated(Self.webloc(for: url), name: name, in: yearURL)
-                onStatus?("Saved the source link to \(linkURL.lastPathComponent); PDF capture failed: \(error.localizedDescription)")
-            } catch { onStatus?("Could not save this URL to Docs: \(error.localizedDescription)") }
-            isWorking = false; updateSelectionControls(); refresh()
+                endWork()
+                setOutcome("Saved the source link to \(linkURL.lastPathComponent); PDF capture failed: \(error.localizedDescription)", isFailure: true)
+            } catch {
+                endWork()
+                setOutcome("Could not save this URL to Docs: \(error.localizedDescription)", isFailure: true)
+            }
+            refresh()
             return
         }
         let basename = Self.safeBaseName(captured.title, fallback: url.host ?? "Web page")
         let linkURL: URL
         do { linkURL = try await writeGenerated(Self.webloc(for: url), name: basename + ".webloc", in: yearURL) }
         catch {
-            onStatus?("Could not save the source link for this page: \(error.localizedDescription)")
-            isWorking = false; updateSelectionControls(); refresh()
+            endWork()
+            setOutcome("Could not save the source link for this page: \(error.localizedDescription)", isFailure: true)
+            refresh()
             return
         }
         do {
             let pdfURL = try await writeGenerated(captured.data, name: basename + ".pdf", in: yearURL)
-            onStatus?("Saved webpage as \(pdfURL.lastPathComponent) and source link \(linkURL.lastPathComponent).")
-        } catch { onStatus?("Saved the source link to \(linkURL.lastPathComponent), but could not save the PDF: \(error.localizedDescription)") }
-        isWorking = false; updateSelectionControls(); refresh()
+            endWork()
+            setOutcome("Saved webpage as \(pdfURL.lastPathComponent) and source link \(linkURL.lastPathComponent).")
+        } catch {
+            endWork()
+            setOutcome("Saved the source link to \(linkURL.lastPathComponent), but could not save the PDF: \(error.localizedDescription)", isFailure: true)
+        }
+        refresh()
     }
 
     private func writeGenerated(_ data: Data, name: String, in yearURL: URL) async throws -> URL {
@@ -440,21 +563,29 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     }
 
     private func assign(_ item: DocsItem, to project: ProjectFolder, in yearURL: URL, keepBoth: Bool) async {
-        isWorking = true; updateSelectionControls()
+        beginWork("Assigning \(item.name)…")
         do {
             do { _ = try await store.assign(item, to: project, in: yearURL, keepBoth: keepBoth) }
             catch where (error as NSError).code == CocoaError.fileWriteFileExists.rawValue {
-                guard await confirmKeepBoth(item.name) else { isWorking = false; updateSelectionControls(); return }
+                guard await confirmKeepBoth(item.name) else {
+                    endWork(); setOutcome("Assignment canceled. The file remains in Docs."); return
+                }
                 _ = try await store.assign(item, to: project, in: yearURL, keepBoth: true)
             }
-            onStatus?("Assigned \(item.name) to \(project.name)/doc.")
-        } catch { onStatus?("Could not assign \(item.name): \(error.localizedDescription)") }
-        isWorking = false; updateSelectionControls(); refresh()
+            endWork()
+            setOutcome("Assigned \(item.name) to \(project.name)/doc.")
+        } catch {
+            endWork()
+            setOutcome("Could not assign \(item.name): \(error.localizedDescription)", isFailure: true)
+        }
+        refresh()
     }
 
     @objc private func openSelected() {
         guard let item = item(at: table.selectedRow) else { return }
-        if !NSWorkspace.shared.open(item.url) { onStatus?("No app could open \(item.name). It remains available in Docs.") }
+        if !NSWorkspace.shared.open(item.url) {
+            setOutcome("No app could open \(item.name). It remains available in Docs.", isFailure: true)
+        }
     }
 
     @objc private func revealSelected() {
@@ -494,12 +625,12 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
                     guard response == .alertFirstButtonReturn else { return }
                     Task { await self?.moveLegacy(items, in: yearURL) }
                 }
-            } catch { self?.onStatus?("Could not preview legacy Docs files: \(error.localizedDescription)") }
+            } catch { self?.setOutcome("Could not preview legacy Docs files: \(error.localizedDescription)", isFailure: true) }
         }
     }
 
     private func moveLegacy(_ items: [DocsItem], in yearURL: URL) async {
-        isWorking = true; updateSelectionControls()
+        beginWork("Moving legacy files…")
         var moved = 0, failed: [String] = []
         for item in items {
             do {
@@ -511,8 +642,10 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
                 }
             } catch { failed.append("\(item.name): \(error.localizedDescription)") }
         }
-        onStatus?("Moved \(moved) legacy file\(moved == 1 ? "" : "s")." + (failed.isEmpty ? "" : "\n" + failed.joined(separator: "\n")))
-        isWorking = false; refresh()
+        endWork()
+        setOutcome("Moved \(moved) legacy file\(moved == 1 ? "" : "s")." + (failed.isEmpty ? "" : "\n" + failed.joined(separator: "\n")),
+                   isFailure: !failed.isEmpty)
+        refresh()
     }
 
     private static func pastedImageName() -> String {

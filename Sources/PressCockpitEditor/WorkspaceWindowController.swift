@@ -240,7 +240,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         window.center()
         window.setFrameAutosaveName("PressCockpitTwoPages")
         super.init(window: window)
-        docsController.onStatus = { [weak self] in self?.message.stringValue = $0 }
         docsController.onVisitChanged = { [weak self] in self?.recordWorkspaceVisit() }
         buildInterface()
         DispatchQueue.main.async { [weak self] in

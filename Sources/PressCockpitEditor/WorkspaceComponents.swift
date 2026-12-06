@@ -243,6 +243,7 @@ final class WorkspaceFeedbackView: NSView {
     func update(_ state: WorkspaceLoadState, noun: String) {
         label.stringValue = state.title(for: noun)
         label.toolTip = label.stringValue
+        icon.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Warning")
         icon.isHidden = true
         progress.isHidden = true
         progress.stopAnimation(nil)
@@ -256,6 +257,28 @@ final class WorkspaceFeedbackView: NSView {
             action.isHidden = false
         case .loaded: break
         }
+    }
+
+    func showActivity(_ message: String) {
+        label.stringValue = message
+        label.toolTip = message
+        icon.isHidden = true
+        progress.isHidden = false
+        progress.startAnimation(nil)
+        action.isHidden = true
+        isHidden = false
+    }
+
+    func showMessage(_ message: String, isFailure: Bool) {
+        label.stringValue = message
+        label.toolTip = message
+        progress.isHidden = true
+        progress.stopAnimation(nil)
+        icon.image = NSImage(systemSymbolName: isFailure ? "exclamationmark.triangle" : "checkmark.circle",
+                             accessibilityDescription: isFailure ? "Warning" : "Completed")
+        icon.isHidden = false
+        action.isHidden = true
+        isHidden = false
     }
 }
 

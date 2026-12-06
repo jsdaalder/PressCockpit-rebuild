@@ -73,7 +73,7 @@ final class AccessibilityTests: XCTestCase {
         let body = try XCTUnwrap(workspace.window?.contentView)
         let list = try XCTUnwrap(find(NSTableView.self, label: "Docs files", in: body))
         let filter = try XCTUnwrap(find(NSSegmentedControl.self, label: "Docs list filter", in: body))
-        _ = try XCTUnwrap(find(NSSearchField.self, label: "Search Docs by filename", in: body))
+        _ = try XCTUnwrap(find(NSSearchField.self, label: "Search Docs by filenames", in: body))
         _ = try XCTUnwrap(find(NSButton.self, label: "Add files to Docs", in: body))
         _ = try XCTUnwrap(find(NSButton.self, label: "More Docs actions", in: body))
         XCTAssertEqual(workspace.page, .docs)
