@@ -1,10 +1,12 @@
 # PressCockpit
 
-I use one app for keeping notes, Notion’s kanban board for tracking project status, and Google Drive for storing project files. PressCockpit brings those parts together in one native Mac app: write notes, see project status, and browse the project files from the same place.
+PressCockpit brings quick notes, project tracking, and project files together in one native macOS app. Write in Quick Notes, track work on a Finder-led kanban board, and browse project documents from the same workspace.
 
-Projects are ordinary folders and files in Finder. They can live on the Mac or in a synced location such as Google Drive. PressCockpit works with local folders, so you do not need Google Drive or a project-file migration.
+Projects remain ordinary folders and files in Finder. They can live on the Mac or in a synced location such as Google Drive; no project-file migration is required.
 
-## The app
+This README serves two audiences: the **Product overview** describes PressCockpit, while the **Developer guide** covers building, checking, and working on its source.
+
+## Product overview
 
 PressCockpit has three pages:
 
@@ -12,9 +14,13 @@ PressCockpit has three pages:
 - **Projects** shows project folders as a kanban board. A project's column reflects its folder in Finder. Open a project to browse its files, or open a Markdown file in Quick Notes.
 - **Docs** collects regular files in the selected year's `unassigned_docs` folder. Add, paste, or drop files, then move them into a project's `doc` folder. Docs can list assigned files without editing their contents.
 
-The app is under active development.
+PressCockpit is under active development.
 
-## Run
+## Developer guide
+
+The sections below are for developers building or reviewing the app.
+
+### Run
 
 From this repository, run:
 
@@ -32,7 +38,7 @@ scripts/run-editor.sh --projects "$HOME/PressCockpit/Projects" --drafts "$HOME/P
 
 Choose a year folder, such as `Projects/2026`, in the app. The folders must exist. You can also pass a Markdown file path to open that note directly.
 
-## Build and checks
+### Build and checks
 
 The app is a native macOS project built with Swift Package Manager. From this repository:
 
@@ -43,7 +49,7 @@ scripts/swiftpm.sh test
 
 The wrapper keeps build products and caches outside the synced project folders. Tests use temporary sample files rather than personal notes.
 
-## Native design reference
+### Native design reference
 
 The approved visual system uses shared roles and components in the app.
 
@@ -65,7 +71,7 @@ PRESSCOCKPIT_INCLUDE_FR022=1 scripts/check-ui.sh
 
 For concurrent checkouts, set `PRESSCOCKPIT_BUILD_ROOT` to a separate owner-private directory outside synced Drive. The shared validator rejects symlinks, writable parents and unsafe ownership. New patterns or role changes need review; ordinary changes using approved patterns need the gate plus native before/after evidence. Full manual accessibility, physical drag and older-macOS verification must be reported separately.
 
-## Local secret scanning
+### Local secret scanning
 
 Install the pinned Gitleaks 8.30.1 scanner and repository-local hooks with:
 
@@ -78,9 +84,9 @@ The installer verifies the official macOS arm64 archive SHA-256 before extractin
 
 Secret scanning does not find every credential and does not cover all personal information. Before sharing source or screenshots, manually inspect personal paths and account identifiers, private project details, screenshots, logs and embedded documents. See [SECURITY_AND_PROVENANCE.md](SECURITY_AND_PROVENANCE.md).
 
-## Project layout
+### Project layout
 
-All app source, tests, and build files are in this repository. The code repository is private; its source is not published publicly.
+All app source, tests, and build files are in this repository.
 
 ## License
 
