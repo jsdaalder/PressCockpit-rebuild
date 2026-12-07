@@ -193,7 +193,7 @@ actor DocsStore {
             let record = history.records[index]
             guard let project = projects.first(where: { $0.id == record.projectID }) else { continue }
             let components = record.relativePath.split(separator: "/").map(String.init)
-            guard components.count == 2, components[0] == "doc", !components.contains("..") else { continue }
+            guard components.count == 2, ["doc", "docs"].contains(components[0]), !components.contains("..") else { continue }
             let url = project.url.appendingPathComponent(components[0], isDirectory: true)
                 .appendingPathComponent(components[1])
             guard (try? fileIdentity(url)) == record.id else {
@@ -274,7 +274,7 @@ actor DocsStore {
             throw problem("This item is no longer available in Docs. Refresh and retry.")
         }
 
-        let doc = project.url.appendingPathComponent("doc", isDirectory: true)
+        let doc = project.url.appendingPathComponent("docs", isDirectory: true)
         do { try requireDirectory(doc) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             try manager.createDirectory(at: doc, withIntermediateDirectories: false)
@@ -289,7 +289,7 @@ actor DocsStore {
         let destination = doc.appendingPathComponent(name)
 
         var history = try readHistory(yearURL, yearID: yearID)
-        let relative = "doc/\(name)"
+        let relative = "docs/\(name)"
         let record = Record(id: sourceID, projectID: project.id, relativePath: relative,
                             filename: name, assignedAt: Date(), complete: false)
         history.records.removeAll { $0.id == sourceID }

@@ -53,7 +53,7 @@ final class DocsStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(FileManager.default.fileExists(atPath: year.appendingPathComponent("unassigned_docs").path))
     }
 
-    func testAssignmentMovesIntoDocAndReferenceFollowsProjectRename() async throws {
+    func testAssignmentMovesIntoDocsAndReferenceFollowsProjectRename() async throws {
         let (root, year, project) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("source.dat")
@@ -65,7 +65,7 @@ final class DocsStoreTests: XCTestCase, @unchecked Sendable {
 
         let assigned = try await store.assign(item, to: project, in: year, keepBoth: false)
         XCTAssertEqual(assigned.resolvingSymlinksInPath().standardizedFileURL,
-                       project.url.appendingPathComponent("doc/source.dat").resolvingSymlinksInPath().standardizedFileURL)
+                       project.url.appendingPathComponent("docs/source.dat").resolvingSymlinksInPath().standardizedFileURL)
         XCTAssertFalse(FileManager.default.fileExists(atPath: intake.path))
         XCTAssertEqual(try String(contentsOf: assigned, encoding: .utf8), "opaque document bytes")
 
@@ -76,7 +76,7 @@ final class DocsStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(updatedProject.id, project.id)
         let loaded = try await store.load(yearURL: year, projects: [updatedProject])
         XCTAssertEqual(loaded.assigned.map { $0.url.resolvingSymlinksInPath().standardizedFileURL },
-                       [renamed.appendingPathComponent("doc/source.dat").resolvingSymlinksInPath().standardizedFileURL])
+                       [renamed.appendingPathComponent("docs/source.dat").resolvingSymlinksInPath().standardizedFileURL])
         XCTAssertTrue(loaded.unassigned.isEmpty)
     }
 
@@ -99,6 +99,25 @@ final class DocsStoreTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(restored.assigned.count, 1)
     }
 
+    func testLegacySingularAssignmentReferenceRemainsReadable() async throws {
+        let (root, year, project) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("legacy.pdf")
+        try Data("bytes".utf8).write(to: source)
+        let store = DocsStore()
+        _ = try await store.importFile(source, into: year)
+        let collection = try await store.load(yearURL: year, projects: [project])
+        let assigned = try await store.assign(try XCTUnwrap(collection.unassigned.first), to: project,
+                                              in: year, keepBoth: false)
+        let history = year.appendingPathComponent(".presscockpit-docs.json")
+        let text = try String(contentsOf: history, encoding: .utf8)
+        try text.replacingOccurrences(of: "docs/legacy.pdf", with: "doc/legacy.pdf")
+            .write(to: history, atomically: true, encoding: .utf8)
+
+        let loaded = try await store.load(yearURL: year, projects: [project])
+        XCTAssertEqual(loaded.assigned.map(\.url), [assigned])
+    }
+
     func testAssignmentRefusesUnusableDocDestinationAndUnwritableHistory() async throws {
         let (root, year, project) = try await fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -109,11 +128,11 @@ final class DocsStoreTests: XCTestCase, @unchecked Sendable {
         let loaded = try await store.load(yearURL: year, projects: [project])
         let item = try XCTUnwrap(loaded.unassigned.first)
 
-        try Data("not a folder".utf8).write(to: project.url.appendingPathComponent("doc"))
+        try Data("not a folder".utf8).write(to: project.url.appendingPathComponent("docs"))
         do { _ = try await store.assign(item, to: project, in: year, keepBoth: false); XCTFail("Accepted a file as doc folder") }
         catch { }
         XCTAssertTrue(FileManager.default.fileExists(atPath: item.url.path))
-        try FileManager.default.removeItem(at: project.url.appendingPathComponent("doc"))
+        try FileManager.default.removeItem(at: project.url.appendingPathComponent("docs"))
 
         try FileManager.default.createDirectory(at: year.appendingPathComponent(".presscockpit-docs.json"),
                                                 withIntermediateDirectories: false)
@@ -131,7 +150,7 @@ final class DocsStoreTests: XCTestCase, @unchecked Sendable {
         _ = try await store.importFile(source, into: year)
         let collection = try await store.load(yearURL: year, projects: [project])
         let item = try XCTUnwrap(collection.unassigned.first)
-        let doc = project.url.appendingPathComponent("doc", isDirectory: true)
+        let doc = project.url.appendingPathComponent("docs", isDirectory: true)
         try FileManager.default.createDirectory(at: doc, withIntermediateDirectories: false)
         let existing = doc.appendingPathComponent("report.pdf")
         try Data("existing".utf8).write(to: existing)

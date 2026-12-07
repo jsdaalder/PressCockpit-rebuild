@@ -204,7 +204,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertNil(note.textView?.window)
     }
 
-    func testActiveExternalProjectFileStaysOutOfYearScopedQuickNotes() async throws {
+    func testQuickNotesShowsPendingQueueAndKeepsActiveProjectFileOutOfIt() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("presscockpit-active-test-\(UUID())").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root.appendingPathComponent("notes"), withIntermediateDirectories: true)
@@ -212,6 +212,10 @@ final class WorkspaceTests: XCTestCase {
         let noteRoot = root.appendingPathComponent("notes")
         let store = QuickNotesStore()
         for _ in 0..<12 { _ = try await store.create(in: noteRoot) }
+        let filedURL = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: noteRoot, includingPropertiesForKeys: nil)
+            .first { $0.pathExtension == "md" })
+        try await store.recordAssignment(in: noteRoot, source: filedURL, project: "Example",
+                                         destination: root.appendingPathComponent("Example/docs/filed.md"))
         let projectFile = try document("# Project file", at: root.appendingPathComponent("project.md"))
         let workspace = WorkspaceWindowController(draftsRoot: root.appendingPathComponent("isolated-drafts"))
         workspace.useNotesTree(noteRoot)
@@ -225,11 +229,9 @@ final class WorkspaceTests: XCTestCase {
             if let match = view as? T { return match }
             return view.subviews.compactMap { find(type, in: $0) }.first
         }
-        let filter = try XCTUnwrap(find(NSSegmentedControl.self, in: workspace.window!.contentView!))
-        filter.selectedSegment = 1
-        XCTAssertTrue(NSApp.sendAction(filter.action!, to: filter.target, from: filter))
         XCTAssertFalse(workspace.noteURLs.contains(projectFile.fileURL!))
-        XCTAssertEqual(workspace.noteURLs.count, 12)
+        XCTAssertFalse(workspace.noteURLs.contains(filedURL))
+        XCTAssertEqual(workspace.noteURLs.count, 11)
         XCTAssertEqual(workspace.quickNotes.count, 12)
         let table = try XCTUnwrap(find(NSTableView.self, in: workspace.window!.contentView!))
         XCTAssertEqual(table.selectedRow, -1)

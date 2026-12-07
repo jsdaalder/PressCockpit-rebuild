@@ -27,9 +27,8 @@ final class AccessibilityTests: XCTestCase {
         workspace.focusNoteSearch()
         let window = try XCTUnwrap(workspace.window)
         let body = try XCTUnwrap(window.contentView)
-        let search = try XCTUnwrap(find(NSSearchField.self, label: "Search Quick Notes by filename or folder", in: body))
+        let search = try XCTUnwrap(find(NSSearchField.self, label: "Search pending Quick Notes by filename or folder", in: body))
         let list = try XCTUnwrap(find(NSTableView.self, label: "Quick Notes list", in: body))
-        let filter = try XCTUnwrap(find(NSSegmentedControl.self, label: "Quick Notes list filter", in: body))
         let split = try XCTUnwrap(find(NSSplitView.self, label: "Quick Notes list and editor", in: body))
         _ = try XCTUnwrap(window.toolbar?.items.first { $0.itemIdentifier.rawValue == "more" } as? NSMenuToolbarItem)
 
@@ -37,7 +36,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(search.currentEditor() === window.firstResponder)
         XCTAssertGreaterThan(split.arrangedSubviews.first?.frame.width ?? 0, 0)
         XCTAssertEqual(list.accessibilityLabel(), "Quick Notes list")
-        XCTAssertEqual(filter.accessibilityLabel(), "Quick Notes list filter")
+        XCTAssertNil(find(NSSegmentedControl.self, label: "Quick Notes list filter", in: body))
     }
 
     func testFindNotesMenuUsesCommandFAndProjectsColumnsHaveALabel() throws {
@@ -72,13 +71,12 @@ final class AccessibilityTests: XCTestCase {
         workspace.showPage(.docs)
         let body = try XCTUnwrap(workspace.window?.contentView)
         let list = try XCTUnwrap(find(NSTableView.self, label: "Docs files", in: body))
-        let filter = try XCTUnwrap(find(NSSegmentedControl.self, label: "Docs list filter", in: body))
-        _ = try XCTUnwrap(find(NSSearchField.self, label: "Search Docs by filenames", in: body))
+        _ = try XCTUnwrap(find(NSSearchField.self, label: "Search Docs to file by filename", in: body))
         _ = try XCTUnwrap(find(NSButton.self, label: "Add files to Docs", in: body))
         _ = try XCTUnwrap(find(NSButton.self, label: "More Docs actions", in: body))
         XCTAssertEqual(workspace.page, .docs)
         XCTAssertEqual(list.accessibilityLabel(), "Docs files")
-        XCTAssertEqual(filter.accessibilityLabel(), "Docs list filter")
+        XCTAssertNil(find(NSSegmentedControl.self, label: "Docs list filter", in: body))
         let edit = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.title == "Edit" }?.submenu)
         let paste = try XCTUnwrap(edit.items.first { $0.title == "Paste" })
         XCTAssertEqual(paste.action, #selector(AppDelegate.paste(_:)))

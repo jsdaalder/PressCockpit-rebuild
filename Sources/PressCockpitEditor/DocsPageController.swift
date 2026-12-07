@@ -30,14 +30,14 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     let view = NSView()
     private let store = DocsStore()
     private let preferences: UserDefaults
-    private let addButton = NSButton(title: "Add Files…", target: nil, action: nil)
+    private let addButton = NSButton(title: "Add files to Docs", target: nil, action: nil)
+    private let emptyAddButton = NSButton(title: "Add files to Docs", target: nil, action: nil)
     private let moreButton = NSButton(title: "More ▾", target: nil, action: nil)
-    private let filter = NSSegmentedControl(labels: ["Unassigned", "Assigned"], trackingMode: .selectOne,
-                                            target: nil, action: nil)
     private let search = NSSearchField()
     private let table = DocsTableView()
     private let scroll = NSScrollView()
     private let emptyState = NSTextField(labelWithString: "")
+    private let emptyDetail = NSTextField(wrappingLabelWithString: "")
     private let feedback = WorkspaceFeedbackView()
     private let splitView = NSSplitView()
     private let detailName = WorkspaceComponents.label("Select a file")
@@ -67,14 +67,17 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
 
     private func buildView() {
         addButton.target = self; addButton.action = #selector(addFiles)
+        emptyAddButton.target = self; emptyAddButton.action = #selector(addFiles)
+        emptyAddButton.isHidden = true
         addButton.bezelColor = WorkspaceAppearance.orange
         WorkspaceComponents.setTitle(addButton.title, on: addButton, role: .primary)
         addButton.setAccessibilityLabel("Add files to Docs")
+        emptyAddButton.bezelColor = WorkspaceAppearance.orange
+        WorkspaceComponents.setTitle(emptyAddButton.title, on: emptyAddButton, role: .primary)
+        emptyAddButton.setAccessibilityLabel("Add files to Docs")
+        emptyAddButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         moreButton.target = self; moreButton.action = #selector(showMore(_:))
         moreButton.setAccessibilityLabel("More Docs actions")
-        filter.selectedSegment = 0
-        filter.target = self; filter.action = #selector(filterChanged)
-        filter.setAccessibilityLabel("Docs list filter")
         updateSearchScope()
         search.target = self; search.action = #selector(searchChanged)
         table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("docs-item")))
@@ -93,7 +96,11 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         scroll.autohidesScrollers = true
         emptyState.alignment = .center
         emptyState.textColor = .secondaryLabelColor
-        emptyState.font = WorkspaceAppearance.Typography.body
+        emptyState.font = WorkspaceAppearance.Typography.item
+        emptyDetail.font = WorkspaceAppearance.Typography.body
+        emptyDetail.textColor = .secondaryLabelColor
+        emptyDetail.alignment = .center
+        emptyDetail.maximumNumberOfLines = 3
         detailName.font = WorkspaceAppearance.Typography.item
         detailName.setAccessibilityLabel("Selected Docs filename")
         detailLocation.font = WorkspaceAppearance.Typography.metadata
@@ -103,36 +110,42 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         feedback.action.target = self; feedback.action.action = #selector(refresh)
         assignButton.target = self; assignButton.action = #selector(assignSelected)
         assignButton.setAccessibilityLabel("Assign selected file to project")
-        assignButton.bezelColor = WorkspaceAppearance.orange
-        WorkspaceComponents.setTitle(assignButton.title, on: assignButton, role: .primary)
         openButton.target = self; openButton.action = #selector(openSelected)
         finderButton.target = self; finderButton.action = #selector(revealSelected)
 
-        let toolbar = WorkspaceComponents.stack([NSView(), moreButton, addButton])
+        let pageHeading = WorkspaceComponents.label("Documents to file")
+        pageHeading.font = WorkspaceAppearance.Typography.heading
+        let pageSummary = WorkspaceComponents.label("Add a copy, then assign it to a project. Reopen filed documents from Projects.", metadata: true)
+        let heading = WorkspaceComponents.stack([pageHeading, pageSummary], vertical: true)
+        let toolbar = WorkspaceComponents.stack([heading, NSView(), addButton, moreButton])
+        toolbar.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
         let list = NSView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         list.addSubview(scroll)
         emptyState.translatesAutoresizingMaskIntoConstraints = false
-        list.addSubview(emptyState)
+        let emptyContent = NSStackView(views: [emptyState, emptyDetail, emptyAddButton])
+        emptyContent.orientation = .vertical
+        emptyContent.alignment = .centerX
+        emptyContent.spacing = WorkspaceAppearance.Metrics.gap
+        emptyContent.translatesAutoresizingMaskIntoConstraints = false
+        list.addSubview(emptyContent)
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: list.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: list.trailingAnchor),
             scroll.topAnchor.constraint(equalTo: list.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: list.bottomAnchor),
-            emptyState.centerXAnchor.constraint(equalTo: list.centerXAnchor),
-            emptyState.centerYAnchor.constraint(equalTo: list.centerYAnchor),
-            emptyState.leadingAnchor.constraint(greaterThanOrEqualTo: list.leadingAnchor, constant: 12),
-            emptyState.trailingAnchor.constraint(lessThanOrEqualTo: list.trailingAnchor, constant: -12),
+            emptyContent.centerXAnchor.constraint(equalTo: list.centerXAnchor),
+            emptyContent.centerYAnchor.constraint(equalTo: list.centerYAnchor),
+            emptyContent.leadingAnchor.constraint(greaterThanOrEqualTo: list.leadingAnchor, constant: 24),
+            emptyContent.trailingAnchor.constraint(lessThanOrEqualTo: list.trailingAnchor, constant: -24),
         ])
-        let searchRow = WorkspaceComponents.stack([filter, search])
-        searchRow.alignment = .centerY
-        filter.setContentHuggingPriority(.required, for: .horizontal)
-        search.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let listColumn = NSStackView(views: [searchRow, feedback, list])
+        emptyState.alignment = .center
+        emptyDetail.widthAnchor.constraint(lessThanOrEqualToConstant: 380).isActive = true
+        let listColumn = NSStackView(views: [search, feedback, list])
         listColumn.orientation = .vertical
         listColumn.alignment = .leading
         listColumn.spacing = WorkspaceAppearance.Metrics.gap
-        searchRow.widthAnchor.constraint(equalTo: listColumn.widthAnchor).isActive = true
+        search.widthAnchor.constraint(equalTo: listColumn.widthAnchor).isActive = true
         list.widthAnchor.constraint(equalTo: listColumn.widthAnchor).isActive = true
         listColumn.widthAnchor.constraint(greaterThanOrEqualToConstant: 390).isActive = true
         let actions = WorkspaceComponents.stack([assignButton, openButton, finderButton])
@@ -181,10 +194,9 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         }
     }
 
-    var visitState: (id: String?, filter: Int) { (selectedID, filter.selectedSegment) }
+    var visitState: String? { selectedID }
 
-    func restoreVisit(id: String?, filterIndex: Int) {
-        filter.selectedSegment = min(1, max(0, filterIndex))
+    func restoreVisit(id: String?) {
         selectedID = id
         render()
     }
@@ -223,13 +235,13 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         }
     }
 
-    private var itemCount: Int { (collection?.unassigned.count ?? 0) + (collection?.assigned.count ?? 0) }
+    private var itemCount: Int { collection?.unassigned.count ?? 0 }
 
     private func items() -> [DocsItem] {
-        let source = filter.selectedSegment == 0 ? collection?.unassigned ?? [] : collection?.assigned ?? []
+        let source = collection?.unassigned ?? []
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return source }
-        return source.filter { $0.name.localizedCaseInsensitiveContains(query) || ($0.projectName?.localizedCaseInsensitiveContains(query) ?? false) }
+        return source.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
     private func render() {
@@ -242,19 +254,25 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
             table.deselectAll(nil)
         }
         let isLoaded: Bool = { if case .loaded = loadState { true } else { false } }()
-        let isUnassigned = filter.selectedSegment == 0
+        let hasQuery = !search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let emptyQueue = isLoaded && filteredItems.isEmpty && !hasQuery && yearURL != nil
+        let emptySearch = isLoaded && filteredItems.isEmpty && hasQuery
         emptyState.stringValue = yearURL == nil ? "Choose a Projects folder to use Docs."
-            : isLoaded && filteredItems.isEmpty ? (search.stringValue.isEmpty
-                ? (isUnassigned ? "No unassigned files. Add files, paste an image or URL, or drop files here." : "No assigned files in this year.")
-                : "No files match this search.") : ""
-        emptyState.isHidden = !(yearURL == nil || (isLoaded && filteredItems.isEmpty))
+            : emptyQueue ? "Your intake queue is clear."
+            : emptySearch ? "No files match this search." : ""
+        emptyDetail.stringValue = emptyQueue
+            ? "Add a copy of a document or image here. After you assign it, reopen it from the project folder."
+            : ""
+        emptyAddButton.isHidden = !emptyQueue
+        emptyDetail.isHidden = !emptyQueue
+        emptyState.isHidden = !(yearURL == nil || emptyQueue || emptySearch)
+        addButton.isHidden = emptyQueue
         updateSelectionControls()
         updateFeedback()
     }
 
     private func updateSelectionControls() {
         let selected = item(at: table.selectedRow)
-        assignButton.isHidden = filter.selectedSegment != 0
         assignButton.isEnabled = selected != nil && !isWorking && !projects.isEmpty
         openButton.isEnabled = selected != nil && !isWorking
         finderButton.isEnabled = selected != nil && !isWorking
@@ -264,12 +282,12 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
             switch item.location {
             case .assigned: "Assigned to \(item.projectName ?? "project")"
             case .legacy: "Legacy intake · awaiting move"
-            case .inbox: "Unassigned · added \(item.date.formatted(date: .abbreviated, time: .shortened))"
+            case .inbox: "To file · added \(item.date.formatted(date: .abbreviated, time: .shortened))"
             }
         } ?? "Select a file to see its status"
         detailLocation.stringValue = selected.map { item in
             switch item.location {
-            case .assigned: "\(item.projectName ?? "Project") / doc"
+            case .assigned: "\(item.projectName ?? "Project") / docs"
             case .legacy: "unassigned_notes / unassigned_docs"
             case .inbox: "\(yearURL?.lastPathComponent ?? "Year") / unassigned_docs"
             }
@@ -277,6 +295,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         detailLocation.toolTip = selected?.url.path
         detailLocation.isHidden = selected == nil
         addButton.isEnabled = yearURL != nil && !isWorking
+        emptyAddButton.isEnabled = yearURL != nil && !isWorking
         moreButton.isEnabled = !isWorking
         updateFeedback()
     }
@@ -321,9 +340,8 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
     }
 
     private func updateSearchScope() {
-        let scope = filter.selectedSegment == 1 ? "filenames or project names" : "filenames"
-        search.placeholderString = "Search \(scope)"
-        search.setAccessibilityLabel("Search Docs by \(scope)")
+        search.placeholderString = "Search files to assign"
+        search.setAccessibilityLabel("Search Docs to file by filename")
     }
 
     private func item(at row: Int) -> DocsItem? { filteredItems.indices.contains(row) ? filteredItems[row] : nil }
@@ -369,7 +387,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         }
         icon.image = NSWorkspace.shared.icon(forFile: item.url.path)
         title.stringValue = item.name
-        subtitle.stringValue = item.location == .assigned ? "Assigned · \(item.projectName ?? "Project")"
+        subtitle.stringValue = item.location == .assigned ? "Filed · \(item.projectName ?? "Project")"
             : item.location == .legacy ? "Legacy intake · \(item.url.path)" : "Added \(item.date.formatted(date: .abbreviated, time: .shortened))"
         cell.setAccessibilityLabel(item.name)
         cell.toolTip = item.url.path
@@ -382,7 +400,6 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
         onVisitChanged?()
     }
 
-    @objc private func filterChanged() { selectedID = nil; updateSearchScope(); render(); onVisitChanged?() }
     @objc private func searchChanged() { render() }
 
     @objc private func addFiles() {
@@ -573,7 +590,7 @@ final class DocsPageController: NSObject, NSTableViewDataSource, NSTableViewDele
                 _ = try await store.assign(item, to: project, in: yearURL, keepBoth: true)
             }
             endWork()
-            setOutcome("Assigned \(item.name) to \(project.name)/doc.")
+            setOutcome("Filed \(item.name) in \(project.name)/docs. Reopen or reveal it from Projects.")
         } catch {
             endWork()
             setOutcome("Could not assign \(item.name): \(error.localizedDescription)", isFailure: true)

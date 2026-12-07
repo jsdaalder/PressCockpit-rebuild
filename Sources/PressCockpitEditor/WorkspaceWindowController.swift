@@ -140,7 +140,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let isFreshCapture: Bool
         let projectHistoryIndex: Int?
         let docsItemID: String?
-        let docsFilterIndex: Int?
         var noteProject: ProjectFolder? = nil
     }
     private var projectHistory: [ProjectLocation] = []
@@ -179,8 +178,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     var canRedoActiveNote: Bool { activeNote?.undoManager?.canRedo ?? false }
     var displayedPath: URL? { pathControl.url }
     private let newButton = NSButton(title: "New note", target: nil, action: nil)
-    private let filter = NSSegmentedControl(
-        labels: ["Recent", "Unassigned"], trackingMode: .selectOne, target: nil, action: nil)
     private let noteSearchField = NSSearchField()
     private let noteListEmptyState = NSTextField(labelWithString: "")
     private let notesTable = NSTableView()
@@ -275,7 +272,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         filenameField.isEnabled = activeNote != nil && !isUntouchedCapture && !isOpening
         renameButton.isEnabled = filenameField.isEnabled
         returnButton.toolTip = context?.0.url.path
-        notesScope.stringValue = "Notes in \(year)"
+        notesScope.stringValue = "Notes waiting for assignment · \(year)"
     }
     private func button(_ title: String, _ action: Selector) -> NSButton {
         WorkspaceComponents.button(title, target: self, action: action)
@@ -376,10 +373,8 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         }
         newButton.target = self; newButton.action = #selector(newNote)
         newProjectButton.target = self; newProjectButton.action = #selector(newProjectClicked)
-        filter.selectedSegment = 0; filter.target = self; filter.action = #selector(filterChanged)
-        filter.setAccessibilityLabel("Quick Notes list filter")
-        noteSearchField.placeholderString = "Search filenames or folders"
-        noteSearchField.setAccessibilityLabel("Search Quick Notes by filename or folder")
+        noteSearchField.placeholderString = "Search notes waiting for assignment"
+        noteSearchField.setAccessibilityLabel("Search pending Quick Notes by filename or folder")
         noteSearchField.target = self; noteSearchField.action = #selector(searchNotesChanged)
         noteSearchField.delegate = self
         configure(notesTable, label: "Quick Notes list", rowHeight: WorkspaceAppearance.Metrics.noteRow)
@@ -395,7 +390,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             noteListEmptyState.trailingAnchor.constraint(lessThanOrEqualTo: noteListContent.trailingAnchor, constant: -12)
         ])
         notesFeedback.action.target = self; notesFeedback.action.action = #selector(refreshNotesClicked)
-        let list = stack([notesScope, filter, noteSearchField, notesFeedback, noteListContent], vertical: true)
+        let list = stack([notesScope, noteSearchField, notesFeedback, noteListContent], vertical: true)
         fillWidths(list)
         copyButton.target = self; copyButton.action = #selector(copyCurrentNote)
         returnButton.target = self; returnButton.action = #selector(returnToProject)
@@ -645,11 +640,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         isOpening = true
         switchDocument(emptyDraft(), alreadyOpen: false, project: nil, identity: nil, completion: completion)
     }
-    @objc private func filterChanged() {
-        noteSearchField.stringValue = ""
-        renderNotes()
-        updateNavigationChrome()
-    }
     @objc private func searchNotesChanged() { renderNotes() }
     @objc private func refreshNotesClicked() { refreshNotes() }
     func quickNotesMenu() -> NSMenu {
@@ -787,9 +777,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             historyIssue = issues.isEmpty ? nil : issues.joined(separator: " · ")
             if let issue = historyIssue {
                 message.stringValue = issue
-                filter.selectedSegment = 0
             }
-            filter.setEnabled(historyIssue == nil, forSegment: 1)
             notesTask = nil
             activeQuickEntry = quickNotes.first {
                 $0.url.standardizedFileURL == activeNote?.fileURL?.standardizedFileURL
@@ -802,11 +790,14 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
     }
     private func renderNotes() {
         isRendering = true
-        noteURLs = quickNotes.filter { filter.selectedSegment != 1 || $0.isUnassigned }.map(\.url)
-        if let active = activeNote?.fileURL, !isUntouchedCapture, path(active, isInside: notesCollectionRoot),
-            !noteURLs.contains(where: { $0.standardizedFileURL == active.standardizedFileURL })
-        {
-            noteURLs.insert(active, at: 0)
+        // This is an action queue. Do not list filed project notes, even when one is open.
+        // If assignment history is unavailable, the pending classification is not trustworthy.
+        noteURLs = historyIssue == nil ? quickNotes.filter(\.isUnassigned).map(\.url) : []
+        if historyIssue == nil, !isUntouchedCapture,
+           let active = activeNote, active.isQuickDraft, let activeURL = active.fileURL,
+           !noteURLs.contains(where: { $0.standardizedFileURL == activeURL.standardizedFileURL }) {
+            // Show the just-edited capture immediately, before its first protected save scan completes.
+            noteURLs.insert(activeURL, at: 0)
         }
         let query = noteSearchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         displayedNoteURLs = query.isEmpty
@@ -814,7 +805,9 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             : noteURLs.filter { $0.path.localizedCaseInsensitiveContains(query) }
         notesFeedback.update(notesLoadState, noun: "notes")
         if case .loaded = notesLoadState { notesFeedback.isHidden = true } else { notesFeedback.isHidden = false }
-        noteListEmptyState.stringValue = query.isEmpty ? "No notes yet. Start typing to capture one." : "No notes match this search."
+        noteListEmptyState.stringValue = query.isEmpty
+            ? "Nothing to assign."
+            : "No matching notes."
         if case .loaded = notesLoadState { noteListEmptyState.isHidden = !displayedNoteURLs.isEmpty }
         else { noteListEmptyState.isHidden = true }
         notesTable.reloadData()
@@ -1610,7 +1603,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             page: .notes, noteURL: url, noteIdentity: activeNoteIdentity,
             isFreshCapture: activeNote === newCapture,
             projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex,
-            docsItemID: nil, docsFilterIndex: nil, noteProject: sourceProject)
+            docsItemID: nil, noteProject: sourceProject)
     }
     private func updateNavigationChrome() {
         toolbar.validateVisibleItems()
@@ -1646,11 +1639,11 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         } else if page == .notes {
             pathControl.url = isUntouchedCapture ? nil : activeNote?.fileURL
             pathControl.placeholderString = ""
-            breadcrumb.stringValue = "Quick Notes / " + (filter.selectedSegment == 1 ? "Unassigned" : "Recent")
+            breadcrumb.stringValue = "Quick Notes / To assign"
         } else {
             pathControl.url = docsController.selectedURL ?? root?.appendingPathComponent(String(year), isDirectory: true)
             pathControl.placeholderString = "Choose a Projects folder to use Docs"
-            breadcrumb.stringValue = "Docs / \(year) / \(docsController.visitState.filter == 0 ? "Unassigned" : "Assigned")"
+            breadcrumb.stringValue = "Docs / \(year) / To file"
         }
         pathControl.toolTip = pathControl.url?.path
     }
@@ -1688,17 +1681,16 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
                 noteIdentity: activeNoteIdentity,
                 isFreshCapture: activeNote === newCapture,
                 projectHistoryIndex: sourceProject == nil ? nil : projectHistoryIndex,
-                docsItemID: nil, docsFilterIndex: nil)
+                docsItemID: nil)
         case .projects:
             guard projectHistory.indices.contains(projectHistoryIndex) else { return }
             visit = WorkspaceVisit(page: .projects, noteURL: nil, noteIdentity: nil,
                 isFreshCapture: false, projectHistoryIndex: projectHistoryIndex,
-                docsItemID: nil, docsFilterIndex: nil)
+                docsItemID: nil)
         case .docs:
-            let docsState = docsController.visitState
             visit = WorkspaceVisit(page: .docs, noteURL: nil, noteIdentity: nil,
                 isFreshCapture: false, projectHistoryIndex: nil,
-                docsItemID: docsState.id, docsFilterIndex: docsState.filter)
+                docsItemID: docsController.visitState)
         }
         if page == .notes { visit.noteProject = sourceProject }
         if workspaceHistory.indices.contains(workspaceHistoryIndex) {
@@ -1737,7 +1729,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             restored = await navigateProjectsHistory(to: projectIndex, showProjectsPage: true)
         } else if visit.page == .docs {
             showPage(.docs)
-            docsController.restoreVisit(id: visit.docsItemID, filterIndex: visit.docsFilterIndex ?? 0)
+            docsController.restoreVisit(id: visit.docsItemID)
             restored = true
         } else if let originalURL = visit.noteURL {
             var noteURL = originalURL
@@ -2466,7 +2458,7 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             if draft && NoteFilename.isTemporary(url) { cell.textField?.stringValue = "Draft · " + url.lastPathComponent.dropFirst(6).prefix(19) }
             var subtitle =
                 item.map {
-                    let location = $0.assignments.isEmpty ? ($0.projectName.map { "In \($0)" } ?? "Unassigned")
+                    let location = $0.assignments.isEmpty ? ($0.projectName.map { "In \($0)" } ?? "To assign")
                         : ($0.isFiled ? "Filed in " : "Copied to ") + $0.assignments.map(\.project).joined(separator: ", ")
                     return $0.availabilityIssue == nil ? location : "Unavailable · " + location
                 } ?? "Open file · \(url.deletingLastPathComponent().lastPathComponent)"
@@ -2480,9 +2472,6 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
             }
             if let item { subtitle += " · " + item.modified.formatted(date: .abbreviated, time: .shortened) }
             cell.setAccessibilityLabel(url.lastPathComponent + ", " + subtitle)
-            if filter.selectedSegment == 1, item?.assignments.isEmpty == false {
-                subtitle = "Open note · " + subtitle
-            }
             func detail(in view: NSView) -> NSTextField? {
                 if let field = view as? NSTextField, field.identifier?.rawValue == "detail" { return field }
                 return view.subviews.compactMap { detail(in: $0) }.first
