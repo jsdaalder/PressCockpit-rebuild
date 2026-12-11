@@ -111,7 +111,7 @@ enum WorkspaceComponents {
 final class WorkspaceNoteRowView: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.unemphasizedSelectedContentBackgroundColor.setFill()
+        (isEmphasized ? NSColor.selectedContentBackgroundColor : NSColor.unemphasizedSelectedContentBackgroundColor).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2),
                      xRadius: WorkspaceAppearance.Metrics.radius, yRadius: WorkspaceAppearance.Metrics.radius).fill()
     }
@@ -124,10 +124,10 @@ final class WorkspaceProjectRowView: NSTableRowView {
                      xRadius: WorkspaceAppearance.Metrics.radius, yRadius: WorkspaceAppearance.Metrics.radius)
     }
     override func drawBackground(in dirtyRect: NSRect) {
-        WorkspaceAppearance.paper.setFill()
+        NSColor.controlBackgroundColor.setFill()
         card.fill()
         NSColor.separatorColor.setStroke()
-        card.lineWidth = 0.5
+        card.lineWidth = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 1 : 0.5
         card.stroke()
     }
     override func drawSelection(in dirtyRect: NSRect) {
@@ -290,8 +290,13 @@ final class WorkspaceSurface: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         updateColor()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(accessibilityDisplayOptionsChanged(_:)),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
+        )
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    @objc private func accessibilityDisplayOptionsChanged(_ notification: Notification) { updateColor() }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         updateColor()

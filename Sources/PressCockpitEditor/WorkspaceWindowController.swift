@@ -356,7 +356,23 @@ final class WorkspaceWindowController: NSWindowController, NSTableViewDataSource
         let statusContainer = NSView(); pin(message, in: statusContainer, inset: WorkspaceAppearance.Metrics.gap)
         let right = stack([pageContainer, statusContainer, footer], vertical: true)
         right.spacing = 0; fillWidths(right)
-        let content = NSViewController(); content.view = right
+        let contentRoot = WorkspaceSurface(WorkspaceAppearance.paper)
+        let brandRule = WorkspaceSurface(WorkspaceAppearance.orange)
+        let content = NSViewController(); content.view = contentRoot
+        right.translatesAutoresizingMaskIntoConstraints = false
+        brandRule.translatesAutoresizingMaskIntoConstraints = false
+        contentRoot.addSubview(right)
+        contentRoot.addSubview(brandRule)
+        NSLayoutConstraint.activate([
+            brandRule.leadingAnchor.constraint(equalTo: contentRoot.leadingAnchor),
+            brandRule.trailingAnchor.constraint(equalTo: contentRoot.trailingAnchor),
+            brandRule.topAnchor.constraint(equalTo: contentRoot.topAnchor),
+            brandRule.heightAnchor.constraint(equalToConstant: 2),
+            right.leadingAnchor.constraint(equalTo: contentRoot.leadingAnchor),
+            right.trailingAnchor.constraint(equalTo: contentRoot.trailingAnchor),
+            right.topAnchor.constraint(equalTo: brandRule.bottomAnchor),
+            right.bottomAnchor.constraint(equalTo: contentRoot.bottomAnchor),
+        ])
         shell.addSplitViewItem(NSSplitViewItem(viewController: content))
         shell.splitView.setPosition(180, ofDividerAt: 0)
         toolbar.delegate = self; toolbar.allowsUserCustomization = false

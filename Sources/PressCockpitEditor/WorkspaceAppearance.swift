@@ -4,13 +4,16 @@ import AppKit
 enum WorkspaceAppearance {
     static let orange = NSColor(srgbRed: 1, green: 87.0 / 255, blue: 37.0 / 255, alpha: 1)
     static let paper = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            return .windowBackgroundColor
+        }
+        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 36.0 / 255, green: 34.0 / 255, blue: 31.0 / 255, alpha: 1)
             : NSColor(srgbRed: 245.0 / 255, green: 241.0 / 255, blue: 237.0 / 255, alpha: 1)
     }
     static let brandForeground = NSColor(srgbRed: 0.13, green: 0.07, blue: 0.04, alpha: 1)
 
-    // Shared roles are being reviewed in the native design preview before app adoption.
+    // Shared roles adapt to appearance and accessibility settings; system controls retain the user's accent.
     @MainActor enum Typography {
         static let heading = NSFont.systemFont(ofSize: 22, weight: .semibold)
         static let body = NSFont.systemFont(ofSize: NSFont.systemFontSize)
