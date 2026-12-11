@@ -166,6 +166,61 @@ final class FinderObservationTests: XCTestCase {
         XCTAssertEqual(editor.string, "A filed note")
     }
 
+    func testMissingFiledRecentSurvivesDeletionAcrossVarAliases() async throws {
+        let root = try fixture(); defer { try? manager.removeItem(at: root) }
+        let projects = root.appendingPathComponent("Projects"), yearRoot = projects.appendingPathComponent(String(year))
+        let drafts = root.appendingPathComponent("drafts"), projectURL = yearRoot.appendingPathComponent("Deleted project")
+        try manager.createDirectory(at: projectURL.appendingPathComponent("docs"), withIntermediateDirectories: true)
+        try manager.createDirectory(at: drafts, withIntermediateDirectories: true)
+        let source = drafts.appendingPathComponent("Recent note.md")
+        try Data("synthetic note".utf8).write(to: source)
+
+        let store = QuickNotesStore(), project = try await ProjectStore().load(projectsRoot: projects, year: year).projects[0]
+        let destination = project.url.appendingPathComponent("docs/Recent note.md")
+        let filing = try await store.prepareFiling(in: drafts, source: source, project: project, destination: destination)
+        try manager.moveItem(at: source, to: destination)
+        try await store.completeFiling(in: drafts, key: filing)
+
+        let canonicalYear = yearRoot.resolvingSymlinksInPath().path
+        let aliasYear: String
+        if canonicalYear.hasPrefix("/private/var/") {
+            aliasYear = canonicalYear.replacingOccurrences(of: "/private/var/", with: "/var/", range: canonicalYear.range(of: "/private/var/"))
+        } else if canonicalYear.hasPrefix("/var/") {
+            aliasYear = canonicalYear.replacingOccurrences(of: "/var/", with: "/private/var/", range: canonicalYear.range(of: "/var/"))
+        } else {
+            throw XCTSkip("Temporary folder is not under the macOS /var alias pair")
+        }
+        XCTAssertEqual(URL(fileURLWithPath: aliasYear).resolvingSymlinksInPath().path, canonicalYear)
+
+        let historyURL = drafts.appendingPathComponent(".presscockpit-notes.json")
+        var history = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: historyURL)) as? [String: Any])
+        var filed = try XCTUnwrap(history["filed"] as? [String: [String: Any]])
+        let original = try XCTUnwrap(filed[filing])
+        let aliased = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: original), encoding: .utf8))
+            .replacingOccurrences(of: canonicalYear, with: aliasYear)
+        filed[filing] = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(aliased.utf8)) as? [String: Any])
+
+        var outside = try XCTUnwrap(filed[filing])
+        var assignment = try XCTUnwrap(outside["assignment"] as? [String: Any])
+        assignment["project"] = "Outside boundary"
+        assignment["path"] = aliasYear + "-sibling/Deleted project/docs/Recent note.md"
+        outside["assignment"] = assignment
+        outside["projectPath"] = aliasYear + "-sibling/Deleted project"
+        outside["projectID"] = "synthetic-outside-project"
+        filed["outside-boundary"] = outside
+        history["filed"] = filed
+        try JSONSerialization.data(withJSONObject: history, options: [.prettyPrinted, .sortedKeys]).write(to: historyURL)
+        try manager.removeItem(at: projectURL)
+
+        let result = try await store.loadRecursively(in: yearRoot, metadataRoots: [drafts])
+        let recent = try XCTUnwrap(result.notes.first { $0.isFiled })
+        XCTAssertTrue(recent.url.path.hasPrefix("/var/") || recent.url.path.hasPrefix("/private/var/"))
+        XCTAssertNotNil(recent.availabilityIssue)
+        XCTAssertEqual(recent.assignments.first?.project, "Deleted project")
+        XCTAssertFalse(result.notes.contains { $0.assignments.contains(where: { $0.project == "Outside boundary" }) },
+                       "A sibling with the same textual prefix must not count as inside the year root")
+    }
+
     func testRootAndYearSwitchRejectOldEventsAndRefreshRemainsAvailable() async throws {
         let root = try fixture(); defer { try? manager.removeItem(at: root) }
         let first = root.appendingPathComponent("Projects"), second = root.appendingPathComponent("Other")

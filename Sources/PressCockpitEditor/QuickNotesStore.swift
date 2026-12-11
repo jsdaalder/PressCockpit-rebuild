@@ -267,9 +267,28 @@ actor QuickNotesStore {
     }
 
     private func isInside(_ candidate: URL, root: URL) -> Bool {
-        let child = canonicalFileURL(candidate).standardizedFileURL.path
-        let parent = canonicalFileURL(root).standardizedFileURL.path
+        guard let child = canonicalPathIncludingMissingDescendant(candidate),
+              let parent = canonicalPathIncludingMissingDescendant(root) else { return false }
         return child == parent || child.hasPrefix(parent.hasSuffix("/") ? parent : parent + "/")
+    }
+
+    private func canonicalPathIncludingMissingDescendant(_ url: URL) -> String? {
+        var existing = url.standardizedFileURL
+        var missingComponents: [String] = []
+        while true {
+            if let resolved = realpath(existing.path, nil) {
+                defer { free(resolved) }
+                var path = existing.resolvingSymlinksInPath().standardizedFileURL
+                for component in missingComponents.reversed() { path.appendPathComponent(component) }
+                return path.standardizedFileURL.path
+            }
+
+            var info = stat()
+            guard lstat(existing.path, &info) != 0, errno == ENOENT,
+                  existing.path != "/" else { return nil }
+            missingComponents.append(existing.lastPathComponent)
+            existing.deleteLastPathComponent()
+        }
     }
 
     func prepareDraftDirectory(_ root: URL, parentMustExist: Bool = false) throws {
